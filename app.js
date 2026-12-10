@@ -215,7 +215,7 @@ function onEditKey(e){
     e.preventDefault();
     const a=laneTasks(laneOf(id)),i=a.findIndex(x=>x.id===id),prev=a[i-1];
     if(draft&&draft.id===id){endEdit(false)}
-    else{const t=tasks.find(x=>x.id===id);inline=null;if(t){const p={...t};remove(id);toast('削除しました',()=>{put(p);render()})}render(true)}
+    else{const t=tasks.find(x=>x.id===id);inline=null;if(t){if(t.lane==='trash'){const p={...t};remove(id);toast('削除しました',()=>{put(p);render()})}else toast('破棄しました',moveTo(t,'trash',true))}render(true)}
     if(prev)startEdit(prev.id);
   }
 }
@@ -298,6 +298,14 @@ function swipeEnd(){
 board.addEventListener('touchend',swipeEnd);
 board.addEventListener('touchcancel',()=>swipeReset());
 
+/* ---------- PC：右クリックで破棄へ（確認なし、取り消しできる） ---------- */
+board.addEventListener('contextmenu',e=>{
+  if(phone())return;
+  const card=e.target.closest('.card');if(!card||card.classList.contains('editing'))return;
+  const t=tasks.find(x=>x.id===card.dataset.id);if(!t||t.lane==='trash')return;
+  e.preventDefault();toast('破棄しました',moveTo(t,'trash',true));
+});
+
 /* ---------- ドラッグ ---------- */
 // スマホ：カードを長押しで持ち上げて、上のレーン名（待ち など）に重ねて離すと移動
 function markChip(k){document.querySelectorAll('#chips button').forEach(b=>b.classList.toggle('drop',b.dataset.go===k))}
@@ -366,7 +374,7 @@ function openSheet(t){
   $('fD').value=t.date||'';$('fTm').value=t.time||'';swD.checked=!!t.date;swT.checked=!!t.time;syncSw();
   seg('segL',LANES,t.lane);
   seg('segB',[{k:'work',n:'仕事',c:'#3f7fd9'},{k:'me',n:'個人',c:'#ff7a59'}],t.tab||'me');
-  $('del').textContent='完全に削除';$('del').dataset.arm='';
+  $('del').textContent=t.lane==='trash'?'完全に削除':'破棄する';$('del').dataset.arm='';
   $('veil').classList.add('open');
 }
 function closeSheet(){$('veil').classList.remove('open');editing=null}
@@ -383,6 +391,7 @@ $('ok').onclick=()=>{
 };
 $('del').onclick=()=>{
   if(!editing)return;
+  if(editing.lane!=='trash'){const t=tasks.find(x=>x.id===editing.id)||editing;closeSheet();toast('破棄しました',moveTo(t,'trash',true));return}
   if(!$('del').dataset.arm){$('del').dataset.arm='1';$('del').textContent='もう一度押すと削除します';return}
   const prev={...editing};remove(editing.id);closeSheet();render();
   toast('削除しました',()=>{put(prev);render()});
