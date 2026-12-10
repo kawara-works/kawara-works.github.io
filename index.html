@@ -77,6 +77,11 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .lh{display:flex;align-items:center;gap:8px;padding:2px 4px 10px;font-weight:900;font-size:17px}
 .lh svg{color:var(--c)}
 .lh span{margin-left:auto;font-size:13px;color:var(--mute);font-weight:700}
+.addtop{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:var(--c);margin:-4px -4px -4px 0;opacity:.45;transition:opacity .15s,background .15s}
+.addtop:hover,.addtop:focus-visible{opacity:1;background:var(--card)}
+.lane:hover .addtop{opacity:.9}
+.fab{display:none;position:fixed;right:20px;bottom:calc(env(safe-area-inset-bottom) + 20px);width:60px;height:60px;border-radius:50%;background:var(--acc);color:#fff;place-items:center;z-index:6;box-shadow:0 6px 18px rgba(0,0,0,.22);transition:transform .12s}
+.fab:active{transform:scale(.92)}
 .list{flex:1;display:flex;flex-direction:column;gap:8px;min-height:48px;border-radius:14px}
 .list>.add{margin-top:0}
 .card{background:var(--card);border-radius:14px;padding:12px 12px 12px 8px;display:flex;gap:6px;align-items:flex-start;box-shadow:0 1px 0 var(--line),0 2px 8px rgba(60,40,20,.05);cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
@@ -105,12 +110,18 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .chosen{box-shadow:0 10px 24px rgba(60,40,20,.18)}
 @media(max-width:760px){
   .chips{display:flex}
+  .fab{display:grid}
+  body .toast{bottom:calc(env(safe-area-inset-bottom) + 92px);transform:translate(-50%,220px)}
+  body .toast.show{transform:translate(-50%,0)}
+  .addtop{display:none}
+  .board,.board.tr{padding-bottom:calc(env(safe-area-inset-bottom) + 96px)!important}
   .board,.board.tr{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;padding-top:12px;scrollbar-width:none}
   .board::-webkit-scrollbar{display:none}
   .lane{flex:none;width:86vw;max-width:420px;scroll-snap-align:center}
 }
 </style>
 <main class="board" id="board"></main>
+<button class="fab" id="fab" aria-label="タスクを追加"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
 
 <style>
 .veil{position:fixed;inset:0;background:rgba(30,25,35,.38);display:flex;align-items:flex-end;justify-content:center;z-index:9;opacity:0;pointer-events:none;transition:opacity .2s}

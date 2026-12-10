@@ -66,7 +66,7 @@ function dueInfo(t){
 /* ---------- 描画 ---------- */
 const board=$('board');
 board.innerHTML=LANES.map(l=>`<section class="lane" id="lane-${l.k}" style="--c:${l.c}">
-  <div class="lh">${svg(l.i)}${l.n}<span id="c-${l.k}"></span></div>
+  <div class="lh">${svg(l.i)}${l.n}<span id="c-${l.k}"></span>${l.k=='todo'||l.k=='wait'?`<button class="addtop" data-top="${l.k}" aria-label="${l.n}の先頭に追加" title="先頭に追加">${svg('<path d="M12 5v14M5 12h14"/>',18)}</button>`:''}</div>
   <div class="list" data-lane="${l.k}">${l.k==='todo'||l.k==='wait'?`<form class="add" data-lane="${l.k}">${svg('<path d="M12 5v14M5 12h14"/>')}<input type="text" placeholder="${l.k==='todo'?'やることを追加':'待ちを追加'}" enterkeyhint="next" aria-label="${l.n}に追加"></form>`:''}<div class="fill" data-lane="${l.k}"></div></div>
 </section>`).join('');
 
@@ -133,6 +133,8 @@ board.addEventListener('submit',e=>{
   inp.value='';render();
 });
 board.addEventListener('click',e=>{
+  const top=e.target.closest('[data-top]');
+  if(top){newTop(top.dataset.top);return}
   const fill=e.target.closest('.fill');
   if(fill){const inp=board.querySelector(`form.add[data-lane=${fill.dataset.lane}] input`);if(inp)inp.focus();return}
   const card=e.target.closest('.card');if(!card)return;
@@ -224,6 +226,28 @@ function newBelow(t){
   render(true);
   startEdit(draft.id);
 }
+// 先頭に新しいタスクを足して、すぐ入力できるようにする
+function newTop(k){
+  if(inline)endEdit(true);
+  draft={id:uid(),tab,lane:k,title:'',note:'',date:'',time:'',order:edgeOrder(k,true),created:Date.now()};
+  render(true);
+  startEdit(draft.id);
+  if(innerWidth<=760){const l=$('lane-'+k);board.scrollTo({left:l.offsetLeft-(board.clientWidth-l.offsetWidth)/2,behavior:'smooth'})}
+}
+// スマホ右下の＋：いま見ているレーン（完了・破棄のときはやること）の先頭に追加
+$('fab').addEventListener('click',()=>{
+  const on=document.querySelector('#chips button.on');let k=on?on.dataset.go:'todo';
+  if(k!=='todo'&&k!=='wait')k='todo';
+  newTop(k);
+});
+// PC：N キーでやることの先頭に追加
+document.addEventListener('keydown',e=>{
+  if(e.key!=='n'&&e.key!=='N')return;
+  if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing||inline)return;
+  const a=document.activeElement;if(a&&(a.isContentEditable||/INPUT|TEXTAREA|SELECT/.test(a.tagName)))return;
+  if($('veil').classList.contains('open')||$('meVeil').classList.contains('open')||!$('gate').hidden)return;
+  e.preventDefault();newTop('todo');
+});
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{endEdit(true);tab=b.dataset.t;render();board.scrollTo({left:0})});
 
 /* ---------- ドラッグ ---------- */
