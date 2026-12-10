@@ -114,6 +114,9 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
   body .toast{bottom:calc(env(safe-area-inset-bottom) + 92px);transform:translate(-50%,220px)}
   body .toast.show{transform:translate(-50%,0)}
   .addtop{display:none}
+  .card{touch-action:pan-y;position:relative}
+  .card.swiping::after{content:'破棄';position:absolute;top:0;bottom:0;left:100%;width:var(--sw,0);display:flex;align-items:center;justify-content:flex-start;padding-left:14px;box-sizing:border-box;margin-left:8px;border-radius:14px;background:var(--trash);color:#fff;font-weight:700;font-size:14px;overflow:hidden;white-space:nowrap;transition:background .15s}
+  .card.swiping.arm::after{background:var(--warn)}
   .board,.board.tr{padding-bottom:calc(env(safe-area-inset-bottom) + 96px)!important}
   .board,.board.tr{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;padding-top:12px;scrollbar-width:none}
   .board::-webkit-scrollbar{display:none}
