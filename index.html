@@ -35,7 +35,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 <body data-tab="work">
 <style>
 .top{flex:none;background:var(--acc);color:#fff;padding:calc(env(safe-area-inset-top) + 14px) max(4vw,16px) 0;transition:background .25s}
-.bar{display:flex;align-items:center;gap:12px;max-width:1240px;margin:0 auto}
+.bar{display:flex;align-items:center;gap:12px;max-width:1840px;margin:0 auto}
 .bar h1{margin:0;font-size:22px;font-weight:900;letter-spacing:.02em;flex:1}
 .ib{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;position:relative;background:rgba(255,255,255,.18)}
 .ib[aria-pressed=true]{background:#fff;color:var(--acc)}
@@ -43,7 +43,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .ib[aria-pressed=true] small{background:var(--acc);color:#fff}
 .ib img{width:30px;height:30px;border-radius:50%;display:block}
 #meBtn{border-radius:50%}
-.tabs{display:flex;gap:6px;max-width:1240px;margin:14px auto 0}
+.tabs{display:flex;gap:6px;max-width:1840px;margin:14px auto 0}
 .tab{flex:1;max-width:200px;padding:11px 12px 13px;border-radius:16px 16px 0 0;font-weight:700;font-size:17px;color:rgba(255,255,255,.85);display:flex;align-items:center;justify-content:center;gap:8px}
 .tab[aria-selected=true]{background:var(--bg);color:var(--ink)}
 .tab b{font-size:12px;background:rgba(255,255,255,.25);border-radius:10px;padding:1px 8px}
@@ -70,8 +70,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 <nav class="chips" id="chips"></nav>
 
 <style>
-.board{flex:1;width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;max-width:1240px;margin:0 auto;padding:16px max(4vw,16px) calc(env(safe-area-inset-bottom) + 24px);align-items:stretch}
-.board.tr{grid-template-columns:repeat(4,minmax(0,1fr))}
+.board{flex:1;width:100%;display:grid;grid-template-columns:repeat(4,minmax(300px,1fr));overflow-x:auto;position:relative;gap:16px;max-width:1840px;margin:0 auto;padding:16px max(4vw,16px) calc(env(safe-area-inset-bottom) + 24px);align-items:stretch}
 .lane{background:rgba(255,255,255,.45);border-radius:20px;padding:12px;border-top:6px solid var(--c);display:flex;flex-direction:column}
 .fill{flex:1;min-height:24px;cursor:text}
 .lane[hidden]{display:none}
@@ -144,7 +143,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .toast.show{transform:translate(-50%,0)}
 .toast button{color:#ffc4b3;font-weight:700;padding:8px 10px;min-height:40px}
 .toast button[hidden]{display:none}
-.note{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px);color:var(--mute);font-size:13px}
+.note{max-width:1840px;margin:0 auto;padding:0 max(4vw,16px);color:var(--mute);font-size:13px}
 /* アカウントシート */
 .who{display:flex;align-items:center;gap:12px;padding:14px}
 .who img,.who .av{width:44px;height:44px;border-radius:50%;flex:none;background:var(--accsoft);display:grid;place-items:center;color:var(--acc)}

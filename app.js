@@ -109,7 +109,7 @@ function syncChip(){
   document.querySelectorAll('#chips button').forEach(b=>b.classList.toggle('on',best&&b.dataset.go===best.id.slice(5)));
 }
 board.addEventListener('scroll',()=>requestAnimationFrame(syncChip),{passive:true});
-$('chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$('lane-'+b.dataset.go).scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'})});
+$('chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const l=$('lane-'+b.dataset.go);board.scrollTo({left:l.offsetLeft-(board.clientWidth-l.offsetWidth)/2,behavior:'smooth'})});
 
 /* ---------- 操作 ---------- */
 const uid=()=>'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
