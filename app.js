@@ -407,5 +407,13 @@ if(!configured){
 }
 
 /* ---------- オフライン対応 ---------- */
-if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+// 新しい版を公開したら、開いたとき（戻ってきたとき）に自動で切り替える
+if('serviceWorker' in navigator){
+  const hadSW=!!navigator.serviceWorker.controller;let reloadWanted=false;
+  const tryReload=()=>{if(reloadWanted&&!inline&&!dragging&&!$('veil').classList.contains('open')){reloadWanted=false;location.reload()}};
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadSW){reloadWanted=true;tryReload()}});
+  addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(reg=>{
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){reg.update().catch(()=>{});tryReload()}});
+  }).catch(()=>{}));
+}
 // 将来の通知機能：ここで Notification.requestPermission() と Firebase Cloud Messaging の登録を追加できます
