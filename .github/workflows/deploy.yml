@@ -33,7 +33,10 @@ jobs:
             for f in handler.js experiments.js iframe.js; do
               curl -fsSL "https://$PID.firebaseapp.com/__/auth/$f" -o "_site/__/auth/$f"
             done
-            curl -fsSL "https://$PID.firebaseapp.com/__/firebase/init.json" -o _site/__/firebase/init.json
+            if ! curl -fsSL "https://$PID.firebaseapp.com/__/firebase/init.json" -o _site/__/firebase/init.json; then
+              # 取れなかったときは firebase-config.js から作る
+              node --input-type=module -e "const {firebaseConfig:c}=await import(process.cwd()+'/firebase-config.js');process.stdout.write(JSON.stringify({...c,authDomain:c.projectId+'.firebaseapp.com'}))" > _site/__/firebase/init.json
+            fi
           fi
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5
