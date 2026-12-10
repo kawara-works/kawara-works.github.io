@@ -1,0 +1,44 @@
+name: 公開
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: サイトを組み立てる
+        run: |
+          set -eu
+          mkdir -p _site
+          cp -r index.html app.js firebase-config.js sw.js manifest.webmanifest vendor icons _site/
+          sed -i "s/__BUILD__/${GITHUB_SHA::8}/" _site/sw.js
+          # Googleログインをこのサイト内で完結させるための補助ファイルを、自分のFirebaseプロジェクトから取ってくる
+          PID=$(sed -n 's/.*projectId: *"\([^"]*\)".*/\1/p' firebase-config.js)
+          if [ -n "$PID" ]; then
+            mkdir -p _site/__/auth _site/__/firebase
+            curl -fsSL "https://$PID.firebaseapp.com/__/auth/handler" -o _site/__/auth/handler.html
+            curl -fsSL "https://$PID.firebaseapp.com/__/auth/iframe" -o _site/__/auth/iframe.html
+            for f in handler.js experiments.js iframe.js; do
+              curl -fsSL "https://$PID.firebaseapp.com/__/auth/$f" -o "_site/__/auth/$f"
+            done
+            curl -fsSL "https://$PID.firebaseapp.com/__/firebase/init.json" -o _site/__/firebase/init.json
+          fi
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

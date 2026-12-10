@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>マイかんばん</title>
+<meta name="theme-color" content="#3f7fd9">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="マイかんばん">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: やさしく、迷わない。言葉は最小、形と色で伝える
+   IDEA: 冷蔵庫に貼る色付きの付箋ボード。タブは色の違う2枚のボード
+   COLOUR and TYPE: 固定配色（ダーク/ライト共通）。個人=コーラル、仕事=ブルー、待ち=山吹、完了=若葉、破棄=グレー。Zen Maru Gothic */
+:root{color-scheme:light;--bg:#f3efe8;--ink:#2d2b33;--mute:#7c7884;--card:#fff;--line:#e4ded4;--acc:#ff7a59;--accsoft:#ffe6dd;--wait:#eea336;--done:#4fae7f;--trash:#9a9aa3;--warn:#e5484d}
+body[data-tab=work]{--acc:#3f7fd9;--accsoft:#dfeafb}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Zen Maru Gothic","Hiragino Maru Gothic ProN","Hiragino Sans",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px;border-radius:10px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-tab="work">
+<style>
+.top{background:var(--acc);color:#fff;padding:calc(env(safe-area-inset-top) + 14px) max(4vw,16px) 0;transition:background .25s}
+.bar{display:flex;align-items:center;gap:12px;max-width:1240px;margin:0 auto}
+.bar h1{margin:0;font-size:22px;font-weight:900;letter-spacing:.02em;flex:1}
+.ib{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;position:relative;background:rgba(255,255,255,.18)}
+.ib[aria-pressed=true]{background:#fff;color:var(--acc)}
+.ib small{position:absolute;top:2px;right:2px;font-size:11px;background:#fff;color:var(--acc);border-radius:9px;padding:0 5px;font-weight:700;line-height:16px}
+.ib[aria-pressed=true] small{background:var(--acc);color:#fff}
+.ib img{width:30px;height:30px;border-radius:50%;display:block}
+.tabs{display:flex;gap:6px;max-width:1240px;margin:14px auto 0}
+.tab{flex:1;max-width:200px;padding:11px 12px 13px;border-radius:16px 16px 0 0;font-weight:700;font-size:17px;color:rgba(255,255,255,.85);display:flex;align-items:center;justify-content:center;gap:8px}
+.tab[aria-selected=true]{background:var(--bg);color:var(--ink)}
+.tab b{font-size:12px;background:rgba(255,255,255,.25);border-radius:10px;padding:1px 8px}
+.tab[aria-selected=true] b{background:var(--acc);color:#fff}
+.chips{display:none;gap:8px;padding:12px max(4vw,16px) 0;overflow-x:auto}
+.chips button{flex:none;padding:8px 14px;border-radius:20px;background:var(--card);font-size:14px;font-weight:700;display:flex;gap:6px;align-items:center;border:1.5px solid transparent}
+.chips button.on{border-color:currentColor}
+</style>
+<header class="top">
+  <div class="bar">
+    <h1>マイかんばん</h1>
+    <button class="ib" id="trashBtn" aria-pressed="false" aria-label="破棄を表示">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>
+      <small id="trashN">0</small>
+    </button>
+    <button class="ib" id="meBtn" aria-label="アカウントとデータ">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
+    </button>
+  </div>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" data-t="work" aria-selected="true">仕事 <b id="nWork">0</b></button>
+    <button class="tab" role="tab" data-t="me" aria-selected="false">個人 <b id="nMe">0</b></button>
+  </div>
+</header>
+<nav class="chips" id="chips"></nav>
+
+<style>
+.board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;max-width:1240px;margin:0 auto;padding:16px max(4vw,16px) calc(env(safe-area-inset-bottom) + 40px);align-items:start}
+.board.tr{grid-template-columns:repeat(4,minmax(0,1fr))}
+.lane{background:rgba(255,255,255,.45);border-radius:20px;padding:12px;border-top:6px solid var(--c)}
+.lane[hidden]{display:none}
+.lh{display:flex;align-items:center;gap:8px;padding:2px 4px 10px;font-weight:900;font-size:17px}
+.lh svg{color:var(--c)}
+.lh span{margin-left:auto;font-size:13px;color:var(--mute);font-weight:700}
+.list{display:flex;flex-direction:column;gap:8px;min-height:64px;border-radius:14px}
+.card{background:var(--card);border-radius:14px;padding:12px 12px 12px 8px;display:flex;gap:6px;align-items:flex-start;box-shadow:0 1px 0 var(--line),0 2px 8px rgba(60,40,20,.05);cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+.chk{flex:none;width:36px;height:36px;margin:-6px 0;display:grid;place-items:center}
+.chk i{width:22px;height:22px;border-radius:50%;border:2px solid var(--c);display:grid;place-items:center;color:#fff}
+.done .chk i{background:var(--done);border-color:var(--done)}
+.rank{flex:none;width:24px;text-align:center;font-weight:900;font-size:20px;line-height:24px;color:var(--acc)}
+.rank.r1{font-size:26px}
+.body{flex:1;padding-top:1px}
+.tt{font-weight:700;overflow-wrap:anywhere;line-height:1.4}
+.done .tt,.trash .tt{color:var(--mute);text-decoration:line-through;text-decoration-color:rgba(0,0,0,.25)}
+.nt{color:var(--mute);font-size:13px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.due{display:inline-flex;gap:4px;align-items:center;margin-top:6px;font-size:13px;font-weight:700;padding:2px 9px;border-radius:9px;background:#f1eee9;color:var(--mute);white-space:nowrap}
+.due.today{background:var(--accsoft);color:var(--acc)}
+.due.over{background:#fde4e4;color:var(--warn)}
+.add{display:flex;align-items:center;gap:8px;margin-top:8px;padding:4px 6px 4px 12px;border-radius:14px;border:2px dashed var(--line)}
+.add:focus-within{border-style:solid;border-color:var(--c);background:var(--card)}
+.add input{flex:1;border:0;background:none;font:inherit;font-size:16px;padding:9px 0;color:var(--ink);outline:none}
+.add input::placeholder{color:#b3aea6}
+.add svg{color:var(--c);flex:none}
+.ghost{opacity:.35}
+.chosen{box-shadow:0 10px 24px rgba(60,40,20,.18)}
+@media(max-width:760px){
+  .chips{display:flex}
+  .board,.board.tr{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;padding-top:12px;scrollbar-width:none}
+  .board::-webkit-scrollbar{display:none}
+  .lane{flex:none;width:86vw;max-width:420px;scroll-snap-align:center}
+}
+</style>
+<main class="board" id="board"></main>
+
+<style>
+.veil{position:fixed;inset:0;background:rgba(30,25,35,.38);display:flex;align-items:flex-end;justify-content:center;z-index:9;opacity:0;pointer-events:none;transition:opacity .2s}
+.veil.open{opacity:1;pointer-events:auto}
+.sheet{background:var(--bg);width:100%;max-width:520px;border-radius:24px 24px 0 0;padding:10px 18px calc(env(safe-area-inset-bottom) + 18px);max-height:92vh;overflow-y:auto;transform:translateY(30px);transition:transform .25s}
+.veil.open .sheet{transform:none}
+@media(min-width:620px){.veil{align-items:center}.sheet{border-radius:24px}}
+.grab{width:40px;height:5px;border-radius:3px;background:#d6d0c6;margin:0 auto 10px}
+.sh{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.sh button{padding:10px 4px;font-weight:700;color:var(--acc);min-height:44px}
+.grp{background:var(--card);border-radius:14px;margin-bottom:14px;overflow:hidden}
+.grp>*+*{border-top:1px solid #efeae2}
+.grp input[type=text],.grp textarea{display:block;width:100%;border:0;font:inherit;font-size:16px;padding:13px 14px;background:none;color:var(--ink);outline:none;resize:none}
+#fT{font-weight:700;font-size:17px}
+.row{display:flex;align-items:center;gap:12px;padding:8px 14px;min-height:54px}
+.ico{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:#fff;flex:none}
+.row label{flex:1}
+.row label small{display:block;color:var(--acc);font-size:13px;font-weight:700;line-height:1.2}
+.sw{appearance:none;-webkit-appearance:none;width:51px;height:31px;border-radius:16px;background:#e2ddd5;position:relative;flex:none;cursor:pointer;transition:background .2s;margin:0}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2);transition:transform .2s}
+.sw:checked{background:var(--done)}.sw:checked::after{transform:translateX(20px)}
+.pick{padding:6px 14px 12px}
+.pick input{width:100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:10px;border:1.5px solid var(--line);background:#faf8f4;color:var(--ink)}
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:8px}
+.seg.two{grid-template-columns:1fr 1fr}
+.seg button{padding:10px 4px;border-radius:10px;font-weight:700;font-size:14px;color:var(--mute);background:#f5f2ec;min-height:44px}
+.seg button.on{background:var(--c,var(--acc));color:#fff}
+.del{width:100%;padding:14px;border-radius:14px;background:var(--card);color:var(--warn);font-weight:700;min-height:48px}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 18px);transform:translate(-50%,120px);background:#2d2b33;color:#fff;border-radius:16px;padding:8px 8px 8px 16px;display:flex;gap:12px;align-items:center;z-index:10;transition:transform .25s;font-size:15px;white-space:nowrap}
+.toast.show{transform:translate(-50%,0)}
+.toast button{color:#ffc4b3;font-weight:700;padding:8px 10px;min-height:40px}
+.toast button[hidden]{display:none}
+.note{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px);color:var(--mute);font-size:13px}
+/* アカウントシート */
+.who{display:flex;align-items:center;gap:12px;padding:14px}
+.who img,.who .av{width:44px;height:44px;border-radius:50%;flex:none;background:var(--accsoft);display:grid;place-items:center;color:var(--acc)}
+.who b{display:block;line-height:1.3}
+.who small{color:var(--mute);font-size:13px;overflow-wrap:anywhere}
+.act{display:flex;align-items:center;gap:12px;width:100%;padding:8px 14px;min-height:54px;text-align:left;font-weight:700}
+.act .ico{background:var(--acc)}
+/* ログイン画面 */
+.gate{position:fixed;inset:0;z-index:20;background:var(--acc);color:#fff;display:grid;place-items:center;padding:24px;text-align:center}
+.gate[hidden]{display:none}
+.gate img{width:112px;height:112px;border-radius:26px;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.gate h2{font-size:28px;font-weight:900;margin:18px 0 26px;letter-spacing:.04em}
+.gbtn{display:inline-flex;align-items:center;gap:10px;background:#fff;color:var(--ink);border-radius:16px;padding:14px 22px;font-weight:700;font-size:17px;min-height:52px;box-shadow:0 4px 14px rgba(0,0,0,.12)}
+.gbtn[disabled]{opacity:.6}
+.gate p{margin:16px auto 0;max-width:320px;font-size:14px;opacity:.9;min-height:1.5em}
+</style>
+<p class="note" id="status"></p>
+
+<div class="veil" id="veil">
+  <div class="sheet" role="dialog" aria-modal="true" aria-label="タスクの詳細">
+    <div class="grab"></div>
+    <div class="sh"><button id="cancel">キャンセル</button><button id="ok">完了</button></div>
+    <div class="grp">
+      <input type="text" id="fT" placeholder="タイトル" autocomplete="off">
+      <textarea id="fN" rows="3" placeholder="メモ"></textarea>
+    </div>
+    <div class="grp">
+      <div class="row"><span class="ico" style="background:#ff5b55"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></span><label for="swD">日付<small id="lD"></small></label><input type="checkbox" class="sw" id="swD"></div>
+      <div class="pick" id="pD" hidden><input type="date" id="fD"></div>
+      <div class="row"><span class="ico" style="background:#3f7fd9"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg></span><label for="swT">時刻<small id="lT"></small></label><input type="checkbox" class="sw" id="swT"></div>
+      <div class="pick" id="pT" hidden><input type="time" id="fTm"></div>
+    </div>
+    <div class="grp"><div class="seg" id="segL"></div></div>
+    <div class="grp"><div class="seg two" id="segB"></div></div>
+    <button class="del" id="del">完全に削除</button>
+  </div>
+</div>
+
+<div class="veil" id="meVeil">
+  <div class="sheet" role="dialog" aria-modal="true" aria-label="アカウントとデータ">
+    <div class="grab"></div>
+    <div class="sh"><span></span><button id="meClose">閉じる</button></div>
+    <div class="grp"><div class="who" id="who"></div></div>
+    <div class="grp">
+      <button class="act" id="exportBtn"><span class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></span>書き出す（JSON）</button>
+      <button class="act" id="importBtn"><span class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 15V4M7 9l5-5 5 5M5 20h14"/></svg></span>読み込む（JSON）</button>
+    </div>
+    <input type="file" id="importFile" accept="application/json,.json,.txt" hidden>
+    <button class="del" id="logoutBtn">ログアウト</button>
+  </div>
+</div>
+
+<div class="gate" id="gate" hidden>
+  <div>
+    <img src="icons/icon-512.png" alt="">
+    <h2>マイかんばん</h2>
+    <button class="gbtn" id="loginBtn"><svg width="20" height="20" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>Googleでログイン</button>
+    <p id="gateMsg"></p>
+  </div>
+</div>
+
+<div class="toast" id="toast"><span id="tMsg"></span><button id="tUndo">元に戻す</button></div>
+
+<script src="vendor/Sortable.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

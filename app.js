@@ -1,0 +1,309 @@
+import { firebaseConfig } from './firebase-config.js';
+import {
+  initializeApp, initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserPopupRedirectResolver,
+  GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut,
+  initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, deleteDoc, onSnapshot, writeBatch
+} from './vendor/firebase.js';
+
+const LANES=[
+  {k:'todo',n:'やること',c:'var(--acc)',i:'<path d="M5 12l4 4 10-10"/>'},
+  {k:'wait',n:'待ち',c:'var(--wait)',i:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>'},
+  {k:'done',n:'完了',c:'var(--done)',i:'<circle cx="12" cy="12" r="8"/><path d="M8 12l3 3 5-6"/>'},
+  {k:'trash',n:'破棄',c:'var(--trash)',i:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'}];
+const TAB_COLOR={work:'#3f7fd9',me:'#ff7a59'};
+const W='日月火水木金土';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const svg=(p,s=20)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+
+let tasks=[],tab='work',showTrash=false,dragging=false,pending=false,col=null,user=null,editing=null,undoFn=null,tTimer,unsub=null;
+// 起動時は仕事タブ。破棄の表示状態だけ端末に覚えておく
+try{showTrash=localStorage.getItem('kb_tr')==='1'}catch(e){}
+
+/* ---------- Firebase ---------- */
+const configured=!!(firebaseConfig&&firebaseConfig.apiKey&&firebaseConfig.projectId);
+let auth=null,db=null;
+if(configured){
+  const app=initializeApp(firebaseConfig);
+  auth=initializeAuth(app,{persistence:[indexedDBLocalPersistence,browserLocalPersistence],popupRedirectResolver:browserPopupRedirectResolver});
+  db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
+}
+
+/* ---------- 保存先 ---------- */
+const CK=uid=>'kb_cache_'+uid; // 起動を速くするための端末内コピー
+function saveCache(){if(user)try{localStorage.setItem(CK(user.uid),JSON.stringify(tasks))}catch(e){}}
+function clean(t){const {id,...d}=t;for(const k in d)if(d[k]===undefined)delete d[k];return d}
+function put(t){
+  t.updated=Date.now();
+  const i=tasks.findIndex(x=>x.id===t.id);i<0?tasks.push(t):tasks[i]=t;
+  saveCache();
+  if(col)setDoc(doc(col,t.id),clean(t)).catch(()=>setStatus('保存に失敗しました。ログインし直してみてください'));
+}
+function remove(id){
+  tasks=tasks.filter(x=>x.id!==id);saveCache();
+  if(col)deleteDoc(doc(col,id)).catch(()=>{});
+}
+function setStatus(s){$('status').textContent=s}
+
+/* ---------- 期限表示 ---------- */
+function dueInfo(t){
+  if(!t.date)return null;
+  const [y,m,d]=t.date.split('-').map(Number);const dt=new Date(y,m-1,d);
+  const today=ymd(new Date());
+  let label=t.date===today?'今日':(t.date===ymd(new Date(Date.now()+864e5))?'明日':`${m}/${d}(${W[dt.getDay()]})`);
+  if(y!==new Date().getFullYear())label=`${y}/`+label;
+  if(t.time)label+=' '+t.time;
+  let cls='';
+  const now=new Date();
+  const end=t.time?new Date(y,m-1,d,...t.time.split(':').map(Number)):new Date(y,m-1,d,23,59);
+  if(end<now)cls='over';else if(t.date===today)cls='today';
+  return {label,cls};
+}
+
+/* ---------- 描画 ---------- */
+const board=$('board');
+board.innerHTML=LANES.map(l=>`<section class="lane" id="lane-${l.k}" style="--c:${l.c}">
+  <div class="lh">${svg(l.i)}${l.n}<span id="c-${l.k}"></span></div>
+  <div class="list" data-lane="${l.k}"></div>
+  ${l.k==='todo'||l.k==='wait'?`<form class="add" data-lane="${l.k}">${svg('<path d="M12 5v14M5 12h14"/>')}<input type="text" placeholder="${l.k==='todo'?'やることを追加':'待ちを追加'}" enterkeyhint="done" aria-label="${l.n}に追加"></form>`:''}
+</section>`).join('');
+
+function laneTasks(k){
+  const a=tasks.filter(t=>(t.tab||'me')===tab&&t.lane===k);
+  return a.sort((x,y)=>(x.order??0)-(y.order??0));
+}
+function cardHTML(t,i,k){
+  const du=dueInfo(t);
+  const left=k==='todo'?`<span class="rank${i===0?' r1':''}">${i+1}</span>`:'';
+  const chk=`<button class="chk" data-act="chk" aria-label="${k==='done'||k==='trash'?'やることに戻す':'完了にする'}"><i>${k==='done'?svg('<path d="M6 12l4 4 8-8"/>',14):''}</i></button>`;
+  return `<div class="card ${k}" data-id="${esc(t.id)}">${chk}${left}<div class="body">
+    <div class="tt">${esc(t.title)||'（無題）'}</div>
+    ${t.note?`<div class="nt">${esc(t.note.split('\n')[0])}</div>`:''}
+    ${du&&k!=='done'&&k!=='trash'?`<span class="due ${du.cls}">${svg('<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',13)}${esc(du.label)}</span>`:''}
+  </div></div>`;
+}
+function render(){
+  if(dragging){pending=true;return}
+  document.body.dataset.tab=tab;
+  document.querySelector('meta[name=theme-color]').content=TAB_COLOR[tab];
+  document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
+  for(const l of LANES){
+    const a=laneTasks(l.k);
+    const el=board.querySelector(`.list[data-lane=${l.k}]`);
+    el.innerHTML=a.length?a.map((t,i)=>cardHTML(t,i,l.k)).join(''):'';
+    $('c-'+l.k).textContent=a.length||'';
+  }
+  $('lane-trash').hidden=!showTrash;
+  board.classList.toggle('tr',showTrash);
+  $('trashBtn').setAttribute('aria-pressed',showTrash);
+  $('trashN').textContent=laneTasks('trash').length;
+  $('trashN').hidden=!laneTasks('trash').length;
+  const cnt=tb=>tasks.filter(t=>(t.tab||'me')===tb&&t.lane==='todo').length;
+  $('nMe').textContent=cnt('me');$('nWork').textContent=cnt('work');
+  $('chips').innerHTML=LANES.filter(l=>l.k!=='trash'||showTrash).map(l=>`<button data-go="${l.k}" style="color:${l.c}">${l.n}<span style="color:var(--mute)">${laneTasks(l.k).length}</span></button>`).join('');
+  syncChip();
+}
+function syncChip(){
+  const lanes=[...board.querySelectorAll('.lane:not([hidden])')];
+  const mid=board.scrollLeft+board.clientWidth/2;
+  let best=lanes[0];for(const l of lanes)if(l.offsetLeft<=mid)best=l;
+  document.querySelectorAll('#chips button').forEach(b=>b.classList.toggle('on',best&&b.dataset.go===best.id.slice(5)));
+}
+board.addEventListener('scroll',()=>requestAnimationFrame(syncChip),{passive:true});
+$('chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$('lane-'+b.dataset.go).scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'})});
+
+/* ---------- 操作 ---------- */
+const uid=()=>'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+function edgeOrder(k,top){const a=laneTasks(k);if(!a.length)return 1000;return top?a[0].order-1000:a[a.length-1].order+1000}
+function moveTo(t,k,top){
+  const prev={...t};
+  const n={...t,lane:k,order:edgeOrder(k,top)};
+  if(k==='done')n.doneAt=Date.now();
+  put(n);render();
+  return ()=>{put(prev);render()};
+}
+function toast(msg,fn){
+  $('tMsg').textContent=msg;undoFn=fn;$('tUndo').hidden=!fn;
+  $('toast').classList.add('show');clearTimeout(tTimer);tTimer=setTimeout(()=>$('toast').classList.remove('show'),4500);
+}
+$('tUndo').onclick=()=>{undoFn&&undoFn();undoFn=null;$('toast').classList.remove('show')};
+
+board.addEventListener('submit',e=>{
+  e.preventDefault();const f=e.target,inp=f.querySelector('input'),v=inp.value.trim();if(!v)return;
+  put({id:uid(),tab,lane:f.dataset.lane,title:v,note:'',date:'',time:'',order:edgeOrder(f.dataset.lane,false),created:Date.now()});
+  inp.value='';render();
+});
+board.addEventListener('click',e=>{
+  const card=e.target.closest('.card');if(!card)return;
+  const t=tasks.find(x=>x.id===card.dataset.id);if(!t)return;
+  if(e.target.closest('[data-act=chk]')){
+    if(t.lane==='todo'||t.lane==='wait')toast('完了にしました',moveTo(t,'done',true));
+    else toast('やることに戻しました',moveTo(t,'todo',false));
+    return;
+  }
+  openSheet(t);
+});
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{tab=b.dataset.t;render();board.scrollTo({left:0})});
+$('trashBtn').onclick=()=>{showTrash=!showTrash;try{localStorage.setItem('kb_tr',showTrash?'1':'0')}catch(e){}render();if(showTrash&&innerWidth<=760)$('lane-trash').scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'})};
+
+/* ---------- ドラッグ ---------- */
+function initSort(){
+  if(!window.Sortable)return;
+  board.querySelectorAll('.list').forEach(el=>Sortable.create(el,{
+    group:'lanes',animation:160,delay:220,delayOnTouchOnly:true,touchStartThreshold:6,
+    ghostClass:'ghost',chosenClass:'chosen',filter:'.chk',preventOnFilter:false,
+    onStart:()=>{dragging=true},
+    onEnd:ev=>{
+      const lists=new Set([ev.from,ev.to]);
+      for(const l of lists){
+        const k=l.dataset.lane;
+        [...l.querySelectorAll('.card')].forEach((c,i)=>{
+          const t=tasks.find(x=>x.id===c.dataset.id);if(!t)return;
+          const o=(i+1)*1000;
+          if(t.lane!==k||t.order!==o){const n={...t,lane:k,order:o};if(k==='done'&&t.lane!=='done')n.doneAt=Date.now();put(n)}
+        });
+      }
+      dragging=false;pending=false;render();
+    }
+  }));
+}
+
+/* ---------- 詳細シート ---------- */
+const swD=$('swD'),swT=$('swT');
+function nextHour(){const d=new Date();return pad((d.getHours()+1)%24)+':00'}
+function syncSw(){
+  $('pD').hidden=!swD.checked;$('pT').hidden=!swT.checked;
+  const tmp={date:swD.checked?$('fD').value:'',time:swT.checked?$('fTm').value:''};
+  const du=dueInfo(tmp);$('lD').textContent=swD.checked&&du?du.label.replace(/ \d\d:\d\d$/,''):'';
+  $('lT').textContent=swT.checked?$('fTm').value:'';
+}
+swD.onchange=()=>{if(swD.checked&&!$('fD').value)$('fD').value=ymd(new Date());if(!swD.checked)swT.checked=false;syncSw()};
+swT.onchange=()=>{if(swT.checked){if(!swD.checked){swD.checked=true;if(!$('fD').value)$('fD').value=ymd(new Date())}if(!$('fTm').value)$('fTm').value=nextHour()}syncSw()};
+$('fD').oninput=syncSw;$('fTm').oninput=syncSw;
+function seg(id,items,cur){
+  $(id).innerHTML=items.map(x=>`<button type="button" data-v="${x.k}" class="${x.k===cur?'on':''}" style="--c:${x.c||'var(--acc)'}">${x.n}</button>`).join('');
+  $(id).onclick=e=>{const b=e.target.closest('button');if(!b)return;$(id).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))};
+}
+const segVal=id=>$(id).querySelector('.on')?.dataset.v;
+function openSheet(t){
+  editing=t;$('fT').value=t.title||'';$('fN').value=t.note||'';
+  $('fD').value=t.date||'';$('fTm').value=t.time||'';swD.checked=!!t.date;swT.checked=!!t.time;syncSw();
+  seg('segL',LANES,t.lane);
+  seg('segB',[{k:'work',n:'仕事',c:'#3f7fd9'},{k:'me',n:'個人',c:'#ff7a59'}],t.tab||'me');
+  $('del').textContent='完全に削除';$('del').dataset.arm='';
+  $('veil').classList.add('open');
+}
+function closeSheet(){$('veil').classList.remove('open');editing=null}
+$('cancel').onclick=closeSheet;
+$('veil').addEventListener('click',e=>{if(e.target.id==='veil')closeSheet()});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(editing)closeSheet();closeMe()});
+$('ok').onclick=()=>{
+  if(!editing)return;const t=editing;
+  const n={...t,title:$('fT').value.trim()||t.title,note:$('fN').value,date:swD.checked?$('fD').value:'',time:swT.checked&&swD.checked?$('fTm').value:''};
+  const nl=segVal('segL'),nb=segVal('segB');
+  if(nl!==t.lane||nb!==(t.tab||'me')){n.lane=nl;n.tab=nb;const save=tab;tab=nb;n.order=edgeOrder(nl,nl==='done');tab=save;if(nl==='done')n.doneAt=Date.now()}
+  const prev={...t};put(n);closeSheet();render();
+  if(nl==='trash'&&t.lane!=='trash')toast('破棄しました',()=>{put(prev);render()});
+};
+$('del').onclick=()=>{
+  if(!editing)return;
+  if(!$('del').dataset.arm){$('del').dataset.arm='1';$('del').textContent='もう一度押すと削除します';return}
+  const prev={...editing};remove(editing.id);closeSheet();render();
+  toast('削除しました',()=>{put(prev);render()});
+};
+
+/* ---------- アカウントとデータ ---------- */
+function openMe(){
+  const u=user;
+  $('who').innerHTML=u?`${u.photoURL?`<img src="${esc(u.photoURL)}" alt="" referrerpolicy="no-referrer">`:`<span class="av">${svg('<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',22)}</span>`}<div><b>${esc(u.displayName||'')}</b><small>${esc(u.email||'')}</small></div>`:'';
+  $('meVeil').classList.add('open');
+}
+function closeMe(){$('meVeil').classList.remove('open')}
+$('meBtn').onclick=openMe;$('meClose').onclick=closeMe;
+$('meVeil').addEventListener('click',e=>{if(e.target.id==='meVeil')closeMe()});
+$('logoutBtn').onclick=async()=>{closeMe();if(auth)await signOut(auth)};
+
+$('exportBtn').onclick=()=>{
+  const data={app:'mykanban',version:1,exportedAt:new Date().toISOString(),tasks};
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`mykanban-${ymd(new Date())}.json`;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  toast(`${tasks.length}件を書き出しました`);
+};
+$('importBtn').onclick=()=>$('importFile').click();
+const LANE_KEYS=LANES.map(l=>l.k);
+function normalize(raw){
+  let list=Array.isArray(raw)?raw:(raw&&(raw.tasks||raw.docs))||[];
+  return list.map(x=>x&&typeof x==='object'?(x.data&&typeof x.data==='object'?{id:x.id,...x.data}:x):null).filter(Boolean).map((x,i)=>({
+    id:String(x.id||uid()).replace(/\//g,'_'),
+    tab:x.tab==='work'?'work':'me',
+    lane:LANE_KEYS.includes(x.lane)?x.lane:'todo',
+    title:String(x.title??''),note:String(x.note??''),
+    date:/^\d{4}-\d{2}-\d{2}$/.test(x.date||'')?x.date:'',
+    time:/^\d{2}:\d{2}$/.test(x.time||'')&&x.date?x.time:'',
+    order:Number.isFinite(+x.order)?+x.order:(i+1)*1000,
+    created:+x.created||Date.now(),updated:Date.now(),
+    ...(x.doneAt?{doneAt:+x.doneAt}:{})
+  })).filter(t=>t.title||t.note);
+}
+$('importFile').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  let list;
+  try{list=normalize(JSON.parse(await f.text()))}catch(err){toast('このファイルは読み込めませんでした');return}
+  if(!list.length){toast('タスクが見つかりませんでした');return}
+  if(!confirm(`${list.length}件のタスクを読み込みます。同じタスクがあれば上書きします。`))return;
+  for(const t of list){const i=tasks.findIndex(x=>x.id===t.id);i<0?tasks.push(t):tasks[i]=t}
+  saveCache();render();closeMe();
+  if(col){
+    for(let i=0;i<list.length;i+=400){const b=writeBatch(db);list.slice(i,i+400).forEach(t=>b.set(doc(col,t.id),clean(t)));b.commit().catch(()=>setStatus('読み込んだタスクの保存に失敗しました'))}
+  }
+  toast(`${list.length}件を読み込みました`);
+};
+
+/* ---------- ログイン ---------- */
+const provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const mobile=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function showGate(msg=''){$('gate').hidden=false;$('gateMsg').textContent=msg;$('loginBtn').disabled=false}
+$('loginBtn').onclick=async()=>{
+  if(!auth)return;
+  $('loginBtn').disabled=true;$('gateMsg').textContent='';
+  try{
+    // ホーム画面アプリとスマホは画面ごと移動する方式（いちばん確実）。PCはポップアップ
+    if(standalone||mobile)await signInWithRedirect(auth,provider);
+    else await signInWithPopup(auth,provider);
+  }catch(err){
+    if(err&&(err.code==='auth/popup-blocked'||err.code==='auth/operation-not-supported-in-this-environment')){await signInWithRedirect(auth,provider);return}
+    showGate(err&&err.code==='auth/popup-closed-by-user'?'':'ログインできませんでした（'+(err&&err.code||'エラー')+'）');
+  }
+};
+
+function startSync(u){
+  if(unsub){unsub();unsub=null}
+  user=u;col=collection(db,'users',u.uid,'tasks');
+  try{tasks=JSON.parse(localStorage.getItem(CK(u.uid))||'[]')}catch(e){tasks=[]}
+  render();
+  unsub=onSnapshot(col,snap=>{
+    tasks=snap.docs.map(d=>({id:d.id,...d.data()}));
+    saveCache();setStatus('');render();
+  },err=>setStatus('同期に失敗しました（'+(err.code||'エラー')+'）'));
+  if(u.photoURL)$('meBtn').innerHTML=`<img src="${esc(u.photoURL)}" alt="" referrerpolicy="no-referrer">`;
+}
+
+/* ---------- 起動 ---------- */
+render();initSort();
+if(!configured){
+  showGate('準備中です（Firebaseの設定がまだ入っていません）');$('loginBtn').disabled=true;
+}else{
+  getRedirectResult(auth).catch(err=>showGate('ログインできませんでした（'+(err.code||'エラー')+'）'));
+  onAuthStateChanged(auth,u=>{
+    if(u){$('gate').hidden=true;startSync(u)}
+    else{if(unsub){unsub();unsub=null}user=null;col=null;tasks=[];render();showGate($('gateMsg').textContent)}
+  });
+}
+
+/* ---------- オフライン対応 ---------- */
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+// 将来の通知機能：ここで Notification.requestPermission() と Firebase Cloud Messaging の登録を追加できます
