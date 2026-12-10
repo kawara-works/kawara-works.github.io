@@ -67,9 +67,7 @@ function dueInfo(t){
 const board=$('board');
 board.innerHTML=LANES.map(l=>`<section class="lane" id="lane-${l.k}" style="--c:${l.c}">
   <div class="lh">${svg(l.i)}${l.n}<span id="c-${l.k}"></span></div>
-  <div class="list" data-lane="${l.k}"></div>
-  ${l.k==='todo'||l.k==='wait'?`<form class="add" data-lane="${l.k}">${svg('<path d="M12 5v14M5 12h14"/>')}<input type="text" placeholder="${l.k==='todo'?'やることを追加':'待ちを追加'}" enterkeyhint="next" aria-label="${l.n}に追加"></form>`:''}
-  <div class="fill" data-lane="${l.k}"></div>
+  <div class="list" data-lane="${l.k}">${l.k==='todo'||l.k==='wait'?`<form class="add" data-lane="${l.k}">${svg('<path d="M12 5v14M5 12h14"/>')}<input type="text" placeholder="${l.k==='todo'?'やることを追加':'待ちを追加'}" enterkeyhint="next" aria-label="${l.n}に追加"></form>`:''}<div class="fill" data-lane="${l.k}"></div></div>
 </section>`).join('');
 
 const allTasks=()=>draft?tasks.concat(draft):tasks;
@@ -95,7 +93,8 @@ function render(force){
   for(const l of LANES){
     const a=laneTasks(l.k);
     const el=board.querySelector(`.list[data-lane=${l.k}]`);
-    el.innerHTML=a.length?a.map((t,i)=>cardHTML(t,i,l.k)).join(''):'';
+    el.querySelectorAll('.card').forEach(c=>c.remove());
+    el.insertAdjacentHTML('afterbegin',a.map((t,i)=>cardHTML(t,i,l.k)).join(''));
     $('c-'+l.k).textContent=a.length||'';
   }
   $('lane-trash').hidden=!showTrash;
@@ -147,7 +146,7 @@ board.addEventListener('click',e=>{
     if(inline&&inline.id===id)endEdit(true);
     const t=tasks.find(x=>x.id===id);if(!t)return;
     if(t.lane==='todo'||t.lane==='wait')toast('完了にしました',moveTo(t,'done',true));
-    else toast('やることに戻しました',moveTo(t,'todo',false));
+    else toast('やることに戻しました',moveTo(t,'todo',true));
     return;
   }
   if(inline&&inline.id===id)return;
@@ -235,7 +234,7 @@ $('trashBtn').onclick=()=>{endEdit(true);showTrash=!showTrash;try{localStorage.s
 function initSort(){
   if(!window.Sortable)return;
   board.querySelectorAll('.list').forEach(el=>Sortable.create(el,{
-    group:'lanes',animation:160,delay:220,delayOnTouchOnly:true,touchStartThreshold:6,
+    group:'lanes',draggable:'.card',animation:160,delay:220,delayOnTouchOnly:true,touchStartThreshold:6,
     ghostClass:'ghost',chosenClass:'chosen',filter:'.chk,.info,.editing',preventOnFilter:false,
     onStart:()=>{dragging=true},
     onEnd:ev=>{
@@ -286,7 +285,7 @@ $('ok').onclick=()=>{
   if(!editing)return;const t=editing;
   const n={...t,title:$('fT').value.trim()||t.title,note:$('fN').value,date:swD.checked?$('fD').value:'',time:swT.checked&&swD.checked?$('fTm').value:''};
   const nl=segVal('segL'),nb=segVal('segB');
-  if(nl!==t.lane||nb!==(t.tab||'me')){n.lane=nl;n.tab=nb;const save=tab;tab=nb;n.order=edgeOrder(nl,nl==='done');tab=save;if(nl==='done')n.doneAt=Date.now()}
+  if(nl!==t.lane||nb!==(t.tab||'me')){n.lane=nl;n.tab=nb;const save=tab;tab=nb;n.order=edgeOrder(nl,nl==='done'||(nl==='todo'&&(t.lane==='done'||t.lane==='trash')));tab=save;if(nl==='done')n.doneAt=Date.now()}
   const prev={...t};put(n);closeSheet();render();
   if(nl==='trash'&&t.lane!=='trash')toast('破棄しました',()=>{put(prev);render()});
 };
