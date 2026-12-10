@@ -42,22 +42,22 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .ib small{position:absolute;top:2px;right:2px;font-size:11px;background:#fff;color:var(--acc);border-radius:9px;padding:0 5px;font-weight:700;line-height:16px}
 .ib[aria-pressed=true] small{background:var(--acc);color:#fff}
 .ib img{width:30px;height:30px;border-radius:50%;display:block}
+#meBtn{border-radius:50%}
 .tabs{display:flex;gap:6px;max-width:1240px;margin:14px auto 0}
 .tab{flex:1;max-width:200px;padding:11px 12px 13px;border-radius:16px 16px 0 0;font-weight:700;font-size:17px;color:rgba(255,255,255,.85);display:flex;align-items:center;justify-content:center;gap:8px}
 .tab[aria-selected=true]{background:var(--bg);color:var(--ink)}
 .tab b{font-size:12px;background:rgba(255,255,255,.25);border-radius:10px;padding:1px 8px}
 .tab[aria-selected=true] b{background:var(--acc);color:#fff}
-.chips{display:none;gap:8px;padding:12px max(4vw,16px) 0;overflow-x:auto}
-.chips button{flex:none;padding:8px 14px;border-radius:20px;background:var(--card);font-size:14px;font-weight:700;display:flex;gap:6px;align-items:center;border:1.5px solid transparent}
+.chips{display:none;gap:6px;padding:12px max(4vw,16px) 0}
+.chips button{flex:1;min-width:0;justify-content:center;padding:8px 4px;transition:transform .12s,background .12s;border-radius:20px;background:var(--card);font-size:14px;font-weight:700;display:flex;gap:6px;align-items:center;border:1.5px solid transparent}
 .chips button.on{border-color:currentColor}
+.dragging .chips button{border:1.5px dashed currentColor}
+.chips button.drop{border-style:solid;border-color:var(--c);background:var(--c);transform:scale(1.08)}
+.chips button.drop,.chips button.drop span{color:#fff!important}
 </style>
 <header class="top">
   <div class="bar">
     <h1>マイかんばん</h1>
-    <button class="ib" id="trashBtn" aria-pressed="false" aria-label="破棄を表示">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>
-      <small id="trashN">0</small>
-    </button>
     <button class="ib" id="meBtn" aria-label="アカウントとデータ">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
     </button>
@@ -70,7 +70,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 <nav class="chips" id="chips"></nav>
 
 <style>
-.board{flex:1;width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;max-width:1240px;margin:0 auto;padding:16px max(4vw,16px) calc(env(safe-area-inset-bottom) + 24px);align-items:stretch}
+.board{flex:1;width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;max-width:1240px;margin:0 auto;padding:16px max(4vw,16px) calc(env(safe-area-inset-bottom) + 24px);align-items:stretch}
 .board.tr{grid-template-columns:repeat(4,minmax(0,1fr))}
 .lane{background:rgba(255,255,255,.45);border-radius:20px;padding:12px;border-top:6px solid var(--c);display:flex;flex-direction:column}
 .fill{flex:1;min-height:24px;cursor:text}

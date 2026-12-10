@@ -18,10 +18,10 @@ const pad=n=>String(n).padStart(2,'0');
 const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const svg=(p,s=20)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 
-let tasks=[],tab='work',showTrash=false,dragging=false,pending=false,col=null,user=null,editing=null,undoFn=null,tTimer,unsub=null;
+let tasks=[],tab='work',showTrash=true,dragging=false,pending=false,col=null,user=null,editing=null,undoFn=null,tTimer,unsub=null;
 let inline=null,draft=null,lastDrag=0; // その場編集中のタスクと、まだ保存していない新しいタスク
-// 起動時は仕事タブ。破棄の表示状態だけ端末に覚えておく
-try{showTrash=localStorage.getItem('kb_tr')==='1'}catch(e){}
+// 起動時は仕事タブ。破棄レーンは常に表示
+let dropChip=null; // スマホでドラッグ中に指が乗っているレーン名
 
 /* ---------- Firebase ---------- */
 const configured=!!(firebaseConfig&&firebaseConfig.apiKey&&firebaseConfig.projectId);
@@ -99,10 +99,7 @@ function render(force){
   }
   $('lane-trash').hidden=!showTrash;
   board.classList.toggle('tr',showTrash);
-  $('trashBtn').setAttribute('aria-pressed',showTrash);
-  $('trashN').textContent=laneTasks('trash').length;
-  $('trashN').hidden=!laneTasks('trash').length;
-  $('chips').innerHTML=LANES.filter(l=>l.k!=='trash'||showTrash).map(l=>`<button data-go="${l.k}" style="color:${l.c}">${l.n}<span style="color:var(--mute)">${laneTasks(l.k).length}</span></button>`).join('');
+  $('chips').innerHTML=LANES.filter(l=>l.k!=='trash'||showTrash).map(l=>`<button data-go="${l.k}" style="--c:${l.c};color:${l.c}">${l.n}<span style="color:var(--mute)">${laneTasks(l.k).length}</span></button>`).join('');
   syncChip();
 }
 function syncChip(){
@@ -228,16 +225,39 @@ function newBelow(t){
   startEdit(draft.id);
 }
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{endEdit(true);tab=b.dataset.t;render();board.scrollTo({left:0})});
-$('trashBtn').onclick=()=>{endEdit(true);showTrash=!showTrash;try{localStorage.setItem('kb_tr',showTrash?'1':'0')}catch(e){}render();if(showTrash&&innerWidth<=760)$('lane-trash').scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'})};
 
 /* ---------- ドラッグ ---------- */
+// スマホ：カードを長押しで持ち上げて、上のレーン名（待ち など）に重ねて離すと移動
+function markChip(k){document.querySelectorAll('#chips button').forEach(b=>b.classList.toggle('drop',b.dataset.go===k))}
+function hitChip(x,y){
+  const nav=$('chips');if(!dragging||getComputedStyle(nav).display==='none')return;
+  let k=null;
+  for(const b of nav.querySelectorAll('button')){const r=b.getBoundingClientRect();if(x>=r.left-4&&x<=r.right+4&&y>=r.top-10&&y<=r.bottom+10){k=b.dataset.go;break}}
+  if(k!==dropChip){dropChip=k;markChip(k);if(k&&navigator.vibrate)navigator.vibrate(8)}
+}
+document.addEventListener('touchmove',e=>{const p=e.touches[0];if(p)hitChip(p.clientX,p.clientY)},{passive:true});
+document.addEventListener('dragover',e=>hitChip(e.clientX,e.clientY));
+document.addEventListener('pointermove',e=>{if(dragging)hitChip(e.clientX,e.clientY)},{passive:true});
 function initSort(){
   if(!window.Sortable)return;
   board.querySelectorAll('.list').forEach(el=>Sortable.create(el,{
     group:'lanes',draggable:'.card',animation:160,delay:220,delayOnTouchOnly:true,touchStartThreshold:6,
     ghostClass:'ghost',chosenClass:'chosen',filter:'.chk,.info,.editing',preventOnFilter:false,
-    onStart:()=>{dragging=true},
+    onStart:()=>{dragging=true;dropChip=null;document.body.classList.add('dragging')},
     onEnd:ev=>{
+      document.body.classList.remove('dragging');
+      const chip=dropChip;dropChip=null;markChip(null);
+      if(chip){ // 上のレーン名に重ねて離したら、そのレーンの一番上へ
+        const t=tasks.find(x=>x.id===ev.item.dataset.id);
+        dragging=false;lastDrag=Date.now();
+        if(t&&t.lane!==chip){
+          const prev={...t},n={...t,lane:chip,order:edgeOrder(chip,true)};
+          if(chip==='done')n.doneAt=Date.now();
+          put(n);render();
+          toast((LANES.find(l=>l.k===chip)||{}).n+'へ移しました',()=>{put(prev);render()});
+        }else render(true);
+        return;
+      }
       const lists=new Set([ev.from,ev.to]);
       for(const l of lists){
         const k=l.dataset.lane;
