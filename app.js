@@ -19,6 +19,7 @@ const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const svg=(p,s=20)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 
 let tasks=[],tab='work',showTrash=false,dragging=false,pending=false,col=null,user=null,editing=null,undoFn=null,tTimer,unsub=null;
+let inline=null,draft=null,lastDrag=0; // その場編集中のタスクと、まだ保存していない新しいタスク
 // 起動時は仕事タブ。破棄の表示状態だけ端末に覚えておく
 try{showTrash=localStorage.getItem('kb_tr')==='1'}catch(e){}
 
@@ -67,25 +68,27 @@ const board=$('board');
 board.innerHTML=LANES.map(l=>`<section class="lane" id="lane-${l.k}" style="--c:${l.c}">
   <div class="lh">${svg(l.i)}${l.n}<span id="c-${l.k}"></span></div>
   <div class="list" data-lane="${l.k}"></div>
-  ${l.k==='todo'||l.k==='wait'?`<form class="add" data-lane="${l.k}">${svg('<path d="M12 5v14M5 12h14"/>')}<input type="text" placeholder="${l.k==='todo'?'やることを追加':'待ちを追加'}" enterkeyhint="done" aria-label="${l.n}に追加"></form>`:''}
+  ${l.k==='todo'||l.k==='wait'?`<form class="add" data-lane="${l.k}">${svg('<path d="M12 5v14M5 12h14"/>')}<input type="text" placeholder="${l.k==='todo'?'やることを追加':'待ちを追加'}" enterkeyhint="next" aria-label="${l.n}に追加"></form>`:''}
+  <div class="fill" data-lane="${l.k}"></div>
 </section>`).join('');
 
+const allTasks=()=>draft?tasks.concat(draft):tasks;
 function laneTasks(k){
-  const a=tasks.filter(t=>(t.tab||'me')===tab&&t.lane===k);
+  const a=allTasks().filter(t=>(t.tab||'me')===tab&&t.lane===k);
   return a.sort((x,y)=>(x.order??0)-(y.order??0));
 }
 function cardHTML(t,i,k){
   const du=dueInfo(t);
-  const left=k==='todo'?`<span class="rank${i===0?' r1':''}">${i+1}</span>`:'';
   const chk=`<button class="chk" data-act="chk" aria-label="${k==='done'||k==='trash'?'やることに戻す':'完了にする'}"><i>${k==='done'?svg('<path d="M6 12l4 4 8-8"/>',14):''}</i></button>`;
-  return `<div class="card ${k}" data-id="${esc(t.id)}">${chk}${left}<div class="body">
-    <div class="tt">${esc(t.title)||'（無題）'}</div>
+  return `<div class="card ${k}" data-id="${esc(t.id)}">${chk}<div class="body">
+    <div class="tt" data-ph="${k==='wait'?'待ち':'やること'}">${esc(t.title)}</div>
     ${t.note?`<div class="nt">${esc(t.note.split('\n')[0])}</div>`:''}
     ${du&&k!=='done'&&k!=='trash'?`<span class="due ${du.cls}">${svg('<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',13)}${esc(du.label)}</span>`:''}
-  </div></div>`;
+  </div><button class="info" data-act="info" aria-label="詳細" tabindex="-1">${svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.1"/>',20)}</button></div>`;
 }
-function render(){
-  if(dragging){pending=true;return}
+function render(force){
+  if(dragging||(inline&&!force)){pending=true;return}
+  pending=false;
   document.body.dataset.tab=tab;
   document.querySelector('meta[name=theme-color]').content=TAB_COLOR[tab];
   document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
@@ -100,8 +103,6 @@ function render(){
   $('trashBtn').setAttribute('aria-pressed',showTrash);
   $('trashN').textContent=laneTasks('trash').length;
   $('trashN').hidden=!laneTasks('trash').length;
-  const cnt=tb=>tasks.filter(t=>(t.tab||'me')===tb&&t.lane==='todo').length;
-  $('nMe').textContent=cnt('me');$('nWork').textContent=cnt('work');
   $('chips').innerHTML=LANES.filter(l=>l.k!=='trash'||showTrash).map(l=>`<button data-go="${l.k}" style="color:${l.c}">${l.n}<span style="color:var(--mute)">${laneTasks(l.k).length}</span></button>`).join('');
   syncChip();
 }
@@ -136,24 +137,106 @@ board.addEventListener('submit',e=>{
   inp.value='';render();
 });
 board.addEventListener('click',e=>{
+  const fill=e.target.closest('.fill');
+  if(fill){const inp=board.querySelector(`form.add[data-lane=${fill.dataset.lane}] input`);if(inp)inp.focus();return}
   const card=e.target.closest('.card');if(!card)return;
-  const t=tasks.find(x=>x.id===card.dataset.id);if(!t)return;
+  if(Date.now()-lastDrag<350)return;
+  const id=card.dataset.id;
+  if(e.target.closest('[data-act=info]')){e.preventDefault();endEdit(true);const t=tasks.find(x=>x.id===id);if(t)openSheet(t);return}
   if(e.target.closest('[data-act=chk]')){
+    if(inline&&inline.id===id)endEdit(true);
+    const t=tasks.find(x=>x.id===id);if(!t)return;
     if(t.lane==='todo'||t.lane==='wait')toast('完了にしました',moveTo(t,'done',true));
     else toast('やることに戻しました',moveTo(t,'todo',false));
     return;
   }
-  openSheet(t);
+  if(inline&&inline.id===id)return;
+  startEdit(id,e.clientX,e.clientY);
 });
-document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{tab=b.dataset.t;render();board.scrollTo({left:0})});
-$('trashBtn').onclick=()=>{showTrash=!showTrash;try{localStorage.setItem('kb_tr',showTrash?'1':'0')}catch(e){}render();if(showTrash&&innerWidth<=760)$('lane-trash').scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'})};
+
+/* ---------- その場編集（リマインダーと同じ感覚） ---------- */
+// 編集中に丸ボタンや詳細ボタンを押しても、文字入力が先に閉じないようにする
+board.addEventListener('mousedown',e=>{if(inline&&e.target.closest('.editing [data-act]'))e.preventDefault()});
+function cardEl(id){return board.querySelector(`.card[data-id="${CSS.escape(id)}"]`)}
+function caretTo(el,x,y){
+  const sel=getSelection();let r=null;
+  if(x!=null){
+    if(document.caretRangeFromPoint)r=document.caretRangeFromPoint(x,y);
+    else if(document.caretPositionFromPoint){const p=document.caretPositionFromPoint(x,y);if(p){r=document.createRange();r.setStart(p.offsetNode,p.offset)}}
+    if(r&&!el.contains(r.startContainer))r=null;
+  }
+  if(!r){r=document.createRange();r.selectNodeContents(el);r.collapse(false)}
+  sel.removeAllRanges();sel.addRange(r);
+}
+function startEdit(id,x,y){
+  if(inline&&inline.id!==id)endEdit(true);
+  const card=cardEl(id);if(!card)return;
+  const tt=card.querySelector('.tt');
+  inline={id,orig:tt.textContent};
+  card.classList.add('editing');
+  tt.contentEditable='plaintext-only';if(tt.contentEditable!=='plaintext-only')tt.contentEditable='true';
+  tt.setAttribute('enterkeyhint','next');
+  tt.focus({preventScroll:true});caretTo(tt,x,y);
+  card.scrollIntoView({block:'nearest'});
+  tt.onkeydown=onEditKey;tt.onblur=()=>setTimeout(()=>{if(inline&&inline.id===id&&!card.contains(document.activeElement))endEdit(true)},150);
+  tt.onpaste=ev=>{ev.preventDefault();document.execCommand('insertText',false,(ev.clipboardData.getData('text/plain')||'').replace(/\s*\n\s*/g,' '))};
+}
+// save=true で保存して終了、false で元に戻して終了。戻り値は保存したタスク
+function endEdit(save){
+  if(!inline)return null;
+  const {id,orig}=inline;inline=null;
+  const card=cardEl(id),tt=card&&card.querySelector('.tt');
+  const text=tt?tt.textContent.replace(/\s+/g,' ').trim():'';
+  if(tt){tt.removeAttribute('contenteditable');tt.onkeydown=tt.onblur=tt.onpaste=null;card.classList.remove('editing')}
+  let saved=null;
+  if(draft&&draft.id===id){
+    const d=draft;draft=null;
+    if(save&&text){saved={...d,title:text};put(saved)}
+  }else{
+    const t=tasks.find(x=>x.id===id);
+    if(t&&save&&text&&text!==t.title){saved={...t,title:text};put(saved)}
+    else if(tt)tt.textContent=orig;
+    if(!saved)saved=t;
+  }
+  render();
+  return saved;
+}
+function onEditKey(e){
+  if(e.isComposing||e.keyCode===229)return; // 日本語変換中のEnterは確定に使う
+  const id=inline&&inline.id;if(!id)return;
+  if(e.key==='Enter'){
+    e.preventDefault();
+    const tt=e.currentTarget;
+    if(!tt.textContent.trim()){endEdit(false);return} // 空のまま改行したら終わり
+    const t=endEdit(true);if(!t)return;
+    newBelow(t);
+  }else if(e.key==='Escape'){
+    e.preventDefault();e.stopPropagation();endEdit(false);
+  }else if(e.key==='Backspace'&&!e.currentTarget.textContent){
+    e.preventDefault();
+    const a=laneTasks(laneOf(id)),i=a.findIndex(x=>x.id===id),prev=a[i-1];
+    if(draft&&draft.id===id){endEdit(false)}
+    else{const t=tasks.find(x=>x.id===id);inline=null;if(t){const p={...t};remove(id);toast('削除しました',()=>{put(p);render()})}render(true)}
+    if(prev)startEdit(prev.id);
+  }
+}
+const laneOf=id=>(allTasks().find(x=>x.id===id)||{}).lane;
+function newBelow(t){
+  const a=laneTasks(t.lane),i=a.findIndex(x=>x.id===t.id),next=a[i+1];
+  const order=next?(t.order+next.order)/2:t.order+1000;
+  draft={id:uid(),tab:t.tab||tab,lane:t.lane,title:'',note:'',date:'',time:'',order,created:Date.now()};
+  render(true);
+  startEdit(draft.id);
+}
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{endEdit(true);tab=b.dataset.t;render();board.scrollTo({left:0})});
+$('trashBtn').onclick=()=>{endEdit(true);showTrash=!showTrash;try{localStorage.setItem('kb_tr',showTrash?'1':'0')}catch(e){}render();if(showTrash&&innerWidth<=760)$('lane-trash').scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'})};
 
 /* ---------- ドラッグ ---------- */
 function initSort(){
   if(!window.Sortable)return;
   board.querySelectorAll('.list').forEach(el=>Sortable.create(el,{
     group:'lanes',animation:160,delay:220,delayOnTouchOnly:true,touchStartThreshold:6,
-    ghostClass:'ghost',chosenClass:'chosen',filter:'.chk',preventOnFilter:false,
+    ghostClass:'ghost',chosenClass:'chosen',filter:'.chk,.info,.editing',preventOnFilter:false,
     onStart:()=>{dragging=true},
     onEnd:ev=>{
       const lists=new Set([ev.from,ev.to]);
@@ -165,7 +248,7 @@ function initSort(){
           if(t.lane!==k||t.order!==o){const n={...t,lane:k,order:o};if(k==='done'&&t.lane!=='done')n.doneAt=Date.now();put(n)}
         });
       }
-      dragging=false;pending=false;render();
+      dragging=false;lastDrag=Date.now();render();
     }
   }));
 }
@@ -198,7 +281,7 @@ function openSheet(t){
 function closeSheet(){$('veil').classList.remove('open');editing=null}
 $('cancel').onclick=closeSheet;
 $('veil').addEventListener('click',e=>{if(e.target.id==='veil')closeSheet()});
-document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(editing)closeSheet();closeMe()});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape'||inline)return;if(editing)closeSheet();closeMe()});
 $('ok').onclick=()=>{
   if(!editing)return;const t=editing;
   const n={...t,title:$('fT').value.trim()||t.title,note:$('fN').value,date:swD.checked?$('fD').value:'',time:swT.checked&&swD.checked?$('fTm').value:''};
@@ -221,7 +304,7 @@ function openMe(){
   $('meVeil').classList.add('open');
 }
 function closeMe(){$('meVeil').classList.remove('open')}
-$('meBtn').onclick=openMe;$('meClose').onclick=closeMe;
+$('meBtn').onclick=()=>{endEdit(true);openMe()};$('meClose').onclick=closeMe;
 $('meVeil').addEventListener('click',e=>{if(e.target.id==='meVeil')closeMe()});
 $('logoutBtn').onclick=async()=>{closeMe();if(auth)await signOut(auth)};
 

@@ -23,7 +23,9 @@
 :root{color-scheme:light;--bg:#f3efe8;--ink:#2d2b33;--mute:#7c7884;--card:#fff;--line:#e4ded4;--acc:#ff7a59;--accsoft:#ffe6dd;--wait:#eea336;--done:#4fae7f;--trash:#9a9aa3;--warn:#e5484d}
 body[data-tab=work]{--acc:#3f7fd9;--accsoft:#dfeafb}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Zen Maru Gothic","Hiragino Maru Gothic ProN","Hiragino Sans",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;}
+body{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
+html,body{background:var(--bg);color:var(--ink);font:16px/1.5 "Zen Maru Gothic","Hiragino Maru Gothic ProN","Hiragino Sans",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px;border-radius:10px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -31,7 +33,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 </head>
 <body data-tab="work">
 <style>
-.top{background:var(--acc);color:#fff;padding:calc(env(safe-area-inset-top) + 14px) max(4vw,16px) 0;transition:background .25s}
+.top{flex:none;background:var(--acc);color:#fff;padding:calc(env(safe-area-inset-top) + 14px) max(4vw,16px) 0;transition:background .25s}
 .bar{display:flex;align-items:center;gap:12px;max-width:1240px;margin:0 auto}
 .bar h1{margin:0;font-size:22px;font-weight:900;letter-spacing:.02em;flex:1}
 .ib{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;position:relative;background:rgba(255,255,255,.18)}
@@ -60,29 +62,34 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
     </button>
   </div>
   <div class="tabs" role="tablist">
-    <button class="tab" role="tab" data-t="work" aria-selected="true">仕事 <b id="nWork">0</b></button>
-    <button class="tab" role="tab" data-t="me" aria-selected="false">個人 <b id="nMe">0</b></button>
+    <button class="tab" role="tab" data-t="work" aria-selected="true">仕事</button>
+    <button class="tab" role="tab" data-t="me" aria-selected="false">個人</button>
   </div>
 </header>
 <nav class="chips" id="chips"></nav>
 
 <style>
-.board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;max-width:1240px;margin:0 auto;padding:16px max(4vw,16px) calc(env(safe-area-inset-bottom) + 40px);align-items:start}
+.board{flex:1;width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;max-width:1240px;margin:0 auto;padding:16px max(4vw,16px) calc(env(safe-area-inset-bottom) + 24px);align-items:stretch}
 .board.tr{grid-template-columns:repeat(4,minmax(0,1fr))}
-.lane{background:rgba(255,255,255,.45);border-radius:20px;padding:12px;border-top:6px solid var(--c)}
+.lane{background:rgba(255,255,255,.45);border-radius:20px;padding:12px;border-top:6px solid var(--c);display:flex;flex-direction:column}
+.fill{flex:1;min-height:24px;cursor:text}
 .lane[hidden]{display:none}
 .lh{display:flex;align-items:center;gap:8px;padding:2px 4px 10px;font-weight:900;font-size:17px}
 .lh svg{color:var(--c)}
 .lh span{margin-left:auto;font-size:13px;color:var(--mute);font-weight:700}
-.list{display:flex;flex-direction:column;gap:8px;min-height:64px;border-radius:14px}
+.list{display:flex;flex-direction:column;gap:8px;min-height:48px;border-radius:14px}
 .card{background:var(--card);border-radius:14px;padding:12px 12px 12px 8px;display:flex;gap:6px;align-items:flex-start;box-shadow:0 1px 0 var(--line),0 2px 8px rgba(60,40,20,.05);cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
 .chk{flex:none;width:36px;height:36px;margin:-6px 0;display:grid;place-items:center}
 .chk i{width:22px;height:22px;border-radius:50%;border:2px solid var(--c);display:grid;place-items:center;color:#fff}
 .done .chk i{background:var(--done);border-color:var(--done)}
-.rank{flex:none;width:24px;text-align:center;font-weight:900;font-size:20px;line-height:24px;color:var(--acc)}
-.rank.r1{font-size:26px}
 .body{flex:1;padding-top:1px}
-.tt{font-weight:700;overflow-wrap:anywhere;line-height:1.4}
+.tt{font-weight:700;overflow-wrap:anywhere;line-height:1.4;outline:none;cursor:text;min-height:1.4em;white-space:pre-wrap}
+.tt:empty::before{content:attr(data-ph);color:#b3aea6;font-weight:500}
+.card.editing{box-shadow:0 0 0 2px var(--c),0 2px 8px rgba(60,40,20,.08);cursor:auto;user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
+.card.editing .tt{text-decoration:none;color:var(--ink)}
+.info{flex:none;width:32px;height:32px;margin:-4px -6px -4px 0;border-radius:50%;display:grid;place-items:center;color:var(--acc);opacity:0;transition:opacity .15s}
+.card.editing .info{opacity:1}
+@media(hover:hover){.card:hover .info{opacity:.75}.card:hover .info:hover{opacity:1}}
 .done .tt,.trash .tt{color:var(--mute);text-decoration:line-through;text-decoration-color:rgba(0,0,0,.25)}
 .nt{color:var(--mute);font-size:13px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .due{display:inline-flex;gap:4px;align-items:center;margin-top:6px;font-size:13px;font-weight:700;padding:2px 9px;border-radius:9px;background:#f1eee9;color:var(--mute);white-space:nowrap}
