@@ -86,7 +86,8 @@ function cardHTML(t,i,k){
   </div><button class="info" data-act="info" aria-label="詳細" tabindex="-1">${svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.1"/>',20)}</button></div>`;
 }
 function render(force){
-  if(dragging||swipe||(inline&&!force)){pending=true;return}
+  if(dragging||(swipe&&swipe.on)||(inline&&!force)){pending=true;return}
+  swOpen=null;
   pending=false;
   document.body.dataset.tab=tab;
   document.querySelector('meta[name=theme-color]').content=TAB_COLOR[tab];
@@ -134,6 +135,8 @@ board.addEventListener('submit',e=>{
   inp.value='';render();
 });
 board.addEventListener('click',e=>{
+  const sw=e.target.closest('[data-sw]');
+  if(sw){const c=sw.closest('.card'),t=taskOf(c);swOpen=null;c.classList.remove('swiping','arm');c.style.transform='';sw.parentNode.remove();if(!t)return;if(sw.dataset.sw==='info')openSheet(t);else trashTask(t);return}
   const top=e.target.closest('[data-top]');
   if(top){newTop(top.dataset.top);return}
   const fill=e.target.closest('.fill');
@@ -251,59 +254,130 @@ document.addEventListener('keydown',e=>{
 });
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{endEdit(true);tab=b.dataset.t;render();board.scrollTo({left:0})});
 
-/* ---------- スマホ：左スワイプで破棄へ ---------- */
+/* ---------- カードの操作：スワイプ・長押し・右クリック ---------- */
 const phone=()=>innerWidth<=760;
+const SW_W=172; // スワイプで出るボタンの幅
+let swOpen=null,press=null,lastPress=null,ctxAt=0;
+const ICON_INFO='<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>';
+const ICON_DEL='<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>';
+function taskOf(card){return card&&tasks.find(x=>x.id===card.dataset.id)}
+function trashTask(t){
+  if(!t)return;
+  if(t.lane==='trash'){const p={...t};remove(t.id);render();toast('削除しました',()=>{put(p);render()})}
+  else toast('破棄しました',moveTo(t,'trash',true));
+}
+function ensureActs(card){
+  let el=card.querySelector('.swact');if(el)return el;
+  card.insertAdjacentHTML('beforeend',`<div class="swact"><button data-sw="info">${svg(ICON_INFO,18)}詳細</button><button data-sw="del" class="red">${svg(ICON_DEL,18)}削除</button></div>`);
+  return card.querySelector('.swact');
+}
+function slide(card,x,anim){
+  card.style.transition=anim?'transform .2s ease':'';
+  card.style.transform=x?`translateX(${x}px)`:'';
+  card.classList.toggle('swiping',!!x||!anim);
+}
+function closeSw(){
+  const c=swOpen;swOpen=null;if(!c)return;
+  slide(c,0,true);
+  setTimeout(()=>{if(swOpen!==c){c.classList.remove('swiping','arm');const a=c.querySelector('.swact');if(a)a.remove();c.style.transition=''}if(pending)render()},210);
+}
 board.addEventListener('touchstart',e=>{
-  if(!phone()||e.touches.length!==1||dragging)return;
-  const card=e.target.closest('.card');
-  if(!card||card.classList.contains('editing')||e.target.closest('.chk'))return;
-  const lane=card.closest('.list').dataset.lane;if(lane==='trash')return;
-  const p=e.touches[0];swipe={card,x:p.clientX,y:p.clientY,dx:0,on:false,dead:false};
+  if(!phone()||e.touches.length!==1)return;
+  const p=e.touches[0],card=e.target.closest('.card');
+  if(swOpen&&!e.target.closest('.swact')){if(swOpen!==card){closeSw();lastDrag=Date.now();press=null;swipe=null;return}}
+  press=card&&!card.classList.contains('editing')&&!e.target.closest('.chk,.swact')?{card,x:p.clientX,y:p.clientY,t:Date.now(),moved:0}:null;
+  lastPress=press;
+  if(!press||dragging){swipe=null;return}
+  const base=swOpen===card?-SW_W:0;
+  swipe={card,x:p.clientX,y:p.clientY,base,dx:base,on:base!==0,dead:false};
 },{passive:true});
 board.addEventListener('touchmove',e=>{
+  const p=e.touches[0];
+  if(press)press.moved=Math.max(press.moved,Math.hypot(p.clientX-press.x,p.clientY-press.y));
   if(!swipe||swipe.dead)return;
-  if(dragging){swipeReset();return}
-  const p=e.touches[0],dx=p.clientX-swipe.x,dy=p.clientY-swipe.y;
+  if(dragging){swipe=null;return}
+  const dx=p.clientX-swipe.x,dy=p.clientY-swipe.y;
   if(!swipe.on){
     if(Math.abs(dx)<10&&Math.abs(dy)<10)return;
-    if(dx<0&&Math.abs(dx)>Math.abs(dy)*1.3){swipe.on=true;swipe.card.classList.add('swiping')}
+    if(dx<0&&Math.abs(dx)>Math.abs(dy)*1.3)swipe.on=true;
     else{swipe.dead=true;return}
   }
-  swipe.dx=Math.min(0,dx);
-  const w=swipe.card.offsetWidth;
-  swipe.card.style.transform=`translateX(${swipe.dx}px)`;
-  swipe.card.style.setProperty('--sw',(-swipe.dx)+'px');
-  swipe.card.classList.toggle('arm',-swipe.dx>w*.35);
+  const act=ensureActs(swipe.card);
+  let x=Math.min(0,swipe.base+dx);
+  act.style.width=Math.max(SW_W,-x)+'px';
+  swipe.dx=x;slide(swipe.card,x,false);
+  swipe.card.classList.toggle('arm',-x>swipe.card.offsetWidth*.6);
 },{passive:true});
-function swipeReset(){
-  const s=swipe;swipe=null;if(!s)return;
-  s.card.classList.remove('swiping','arm');s.card.style.transform='';
-  if(pending)render();
-}
 function swipeEnd(){
-  if(!swipe)return;
-  const s=swipe;
-  if(!s.on){swipe=null;if(pending)render();return}
-  lastDrag=Date.now();
-  if(-s.dx>s.card.offsetWidth*.35){
-    const t=tasks.find(x=>x.id===s.card.dataset.id);
-    s.card.style.transition='transform .18s ease-in';s.card.style.transform='translateX(-110%)';
-    setTimeout(()=>{swipe=null;if(t)toast('破棄しました',moveTo(t,'trash',true));else render()},170);
-  }else{
-    s.card.style.transition='transform .18s';s.card.style.transform='';
-    s.card.classList.remove('arm');
-    setTimeout(()=>{s.card.style.transition='';s.card.classList.remove('swiping');swipe=null;if(pending)render()},190);
+  const s=swipe;swipe=null;
+  const pr=press;press=null;
+  if(s&&s.on){
+    lastDrag=Date.now();
+    const c=s.card,w=c.offsetWidth,x=s.dx;
+    if(s.base&&pr&&pr.moved<10){closeSw();return} // 開いているカードをタップ：閉じる
+    if(-x>w*.6){ // 大きくスワイプ：そのまま破棄へ
+      slide(c,-w-40,true);swOpen=null;
+      setTimeout(()=>{trashTask(taskOf(c));},190);
+    }else if(-x>SW_W*.45){ // 途中まで：詳細と削除を出したまま止める
+      if(swOpen&&swOpen!==c)closeSw();
+      swOpen=c;c.classList.remove('arm');slide(c,-SW_W,true);const a=c.querySelector('.swact');if(a)a.style.width=SW_W+'px';
+    }else{swOpen=c;closeSw()}
+    return;
   }
+  // 長押し（動かさずに離した）：メニュー
+  if(pr&&!dragging&&pr.moved<10&&Date.now()-pr.t>=450){lastDrag=Date.now();openCtx(pr.card)}
+  if(pending&&!swOpen)render();
 }
 board.addEventListener('touchend',swipeEnd);
-board.addEventListener('touchcancel',()=>swipeReset());
+board.addEventListener('touchcancel',()=>{if(swipe&&swipe.on){const c=swipe.card;swOpen=c;closeSw()}swipe=null;press=null});
 
-/* ---------- PC：右クリックで破棄へ（確認なし、取り消しできる） ---------- */
+/* 長押し・右クリックのメニュー */
+function openCtx(card,px,py){
+  if(Date.now()-ctxAt<400)return;
+  const t=taskOf(card);if(!t)return;
+  if(inline)endEdit(true);
+  closeSw();ctxAt=Date.now();
+  const r=card.getBoundingClientRect(),ctx=$('ctx'),m=$('ctxm');
+  const done=t.lane==='done'||t.lane==='trash';
+  const moves=LANES.filter(l=>l.k!==t.lane);
+  const other=(t.tab||'me')==='work'?{k:'me',n:'個人'}:{k:'work',n:'仕事'};
+  m.innerHTML=`<div class="ctxtop"><button data-c="info">${svg(ICON_INFO,22)}詳細</button><button data-c="del" class="red">${svg(ICON_DEL,22)}${t.lane==='trash'?'完全に削除':'削除'}</button></div>
+    <button class="ctxrow" data-c="chk">${svg(done?'<path d="M9 14l-4-4 4-4"/><path d="M5 10h9a5 5 0 0 1 0 10h-1"/>':'<circle cx="12" cy="12" r="8"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>',20)}${done?'やることに戻す':'完了にする'}</button>
+    <div class="ctxlbl">移動</div>
+    <div class="ctxlanes">${moves.map(l=>`<button data-c="lane" data-k="${l.k}" style="--c:${l.c}">${l.n}</button>`).join('')}</div>
+    <button class="ctxrow" data-c="tab" data-k="${other.k}">${svg('<path d="M7 7h11l-3-3M17 17H6l3 3"/>',20)}${other.n}タブへ移す</button>`;
+  m.dataset.id=t.id;
+  // カードの写しを浮かせて、その下（入らなければ上）にメニュー
+  const ghost=$('ctxcard');
+  if(px==null){ghost.innerHTML=card.outerHTML;Object.assign(ghost.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',display:'block'})}
+  else ghost.style.display='none';
+  ctx.classList.add('open');
+  const mw=Math.min(280,innerWidth-24),mh=m.offsetHeight;
+  let left=px!=null?px:r.left,top=px!=null?py:r.bottom+10;
+  if(top+mh>innerHeight-12)top=px!=null?py-mh:r.top-mh-10;
+  top=Math.max(12,Math.min(top,innerHeight-mh-12));
+  left=Math.max(12,Math.min(left,innerWidth-mw-12));
+  Object.assign(m.style,{left:left+'px',top:top+'px',width:mw+'px'});
+}
+function closeCtx(){$('ctx').classList.remove('open');$('ctxcard').style.display='none'}
+$('ctx').addEventListener('click',e=>{
+  if(Date.now()-ctxAt<450)return; // 長押しを離したときのタップは無視
+  const b=e.target.closest('[data-c]');
+  if(!b){closeCtx();return}
+  const t=tasks.find(x=>x.id===$('ctxm').dataset.id);closeCtx();if(!t)return;
+  const c=b.dataset.c;
+  if(c==='info')openSheet(t);
+  else if(c==='del')trashTask(t);
+  else if(c==='chk'){if(t.lane==='todo'||t.lane==='wait')toast('完了にしました',moveTo(t,'done',true));else toast('やることに戻しました',moveTo(t,'todo',true))}
+  else if(c==='lane'){const k=b.dataset.k;toast((LANES.find(l=>l.k===k)||{}).n+'へ移しました',moveTo(t,k,true))}
+  else if(c==='tab'){const prev={...t},save=tab;tab=b.dataset.k;const n={...t,tab:b.dataset.k,order:edgeOrder(t.lane,true)};tab=save;put(n);render();toast((b.dataset.k==='work'?'仕事':'個人')+'へ移しました',()=>{put(prev);render()})}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('ctx').classList.contains('open'))closeCtx()});
+// PC：右クリックでメニュー
 board.addEventListener('contextmenu',e=>{
   if(phone())return;
   const card=e.target.closest('.card');if(!card||card.classList.contains('editing'))return;
-  const t=tasks.find(x=>x.id===card.dataset.id);if(!t||t.lane==='trash')return;
-  e.preventDefault();toast('破棄しました',moveTo(t,'trash',true));
+  e.preventDefault();ctxAt=0;openCtx(card,e.clientX,e.clientY);
 });
 
 /* ---------- ドラッグ ---------- */
@@ -322,11 +396,15 @@ function initSort(){
   if(!window.Sortable)return;
   board.querySelectorAll('.list').forEach(el=>Sortable.create(el,{
     group:'lanes',draggable:'.card',animation:160,delay:220,delayOnTouchOnly:true,touchStartThreshold:6,
-    ghostClass:'ghost',chosenClass:'chosen',filter:'.chk,.info,.editing',preventOnFilter:false,
+    ghostClass:'ghost',chosenClass:'chosen',filter:'.chk,.info,.editing,.swact',preventOnFilter:false,
     onStart:()=>{dragging=true;dropChip=null;document.body.classList.add('dragging')},
     onEnd:ev=>{
       document.body.classList.remove('dragging');
       const chip=dropChip;dropChip=null;markChip(null);
+      const lp=lastPress;
+      if(!chip&&phone()&&lp&&lp.card===ev.item&&lp.moved<10&&Date.now()-lp.t>=450&&ev.from===ev.to&&ev.oldIndex===ev.newIndex){
+        dragging=false;lastDrag=Date.now();openCtx(lp.card);render(true);return; // 動かさずに長押し：メニュー
+      }
       if(chip){ // 上のレーン名に重ねて離したら、そのレーンの一番上へ
         const t=tasks.find(x=>x.id===ev.item.dataset.id);
         dragging=false;lastDrag=Date.now();
