@@ -136,7 +136,7 @@ board.addEventListener('submit',e=>{
 });
 board.addEventListener('click',e=>{
   const sw=e.target.closest('[data-sw]');
-  if(sw){const c=sw.closest('.card'),t=taskOf(c);swOpen=null;c.classList.remove('swiping','swanim');c.style.removeProperty('--sx');sw.remove();if(t)trashTask(t);return}
+  if(sw){const c=sw.closest('.card'),t=taskOf(c);swOpen=null;unslide(c);if(t)trashTask(t);return}
   const top=e.target.closest('[data-top]');
   if(top){newTop(top.dataset.top);return}
   const fill=e.target.closest('.fill');
@@ -272,16 +272,30 @@ function ensureActs(card){
   return card.querySelector('.swact');
 }
 // カードの中身だけを左にずらし、空いた右側に削除ボタンを見せる（カードの外にははみ出さない）
+// 動かすのは transform だけにして、指の動きは1フレームに1回だけ反映する（カクつき防止）
 function slide(card,x,anim){
   card.classList.toggle('swanim',!!anim);
   card.classList.add('swiping');
-  card.style.setProperty('--sx',x+'px');
-  const a=card.querySelector('.swact');if(a)a.style.width=(-x)+'px';
+  card.dataset.sx=x;
+  for(const el of card.children){
+    el.style.transform=`translate3d(${el.classList.contains('swact')?SW_W+x:x}px,0,0)`;
+  }
+}
+let swRaf=0;
+function slideLater(card,x){
+  swipe.dx=x;
+  if(swRaf)return;
+  swRaf=requestAnimationFrame(()=>{swRaf=0;if(swipe&&swipe.card===card)slide(card,swipe.dx,false)});
+}
+function unslide(c){
+  c.classList.remove('swiping','swanim');delete c.dataset.sx;
+  const a=c.querySelector('.swact');if(a)a.remove();
+  for(const el of c.children)el.style.removeProperty('transform');
 }
 function closeSw(){
   const c=swOpen;swOpen=null;if(!c)return;
   slide(c,0,true);
-  setTimeout(()=>{if(swOpen!==c){c.classList.remove('swiping','swanim');const a=c.querySelector('.swact');if(a)a.remove();c.style.removeProperty('--sx')}if(pending)render()},210);
+  setTimeout(()=>{if(swOpen!==c)unslide(c);if(pending)render()},240);
 }
 function cancelPress(){if(press){clearTimeout(press.timer);press=null}}
 board.addEventListener('touchstart',e=>{
@@ -311,10 +325,11 @@ board.addEventListener('touchmove',e=>{
   ensureActs(swipe.card);
   let x=Math.min(0,swipe.base+dx);
   if(x<-SW_W)x=-SW_W-Math.sqrt(-SW_W-x)*2; // ボタンの幅より先は少しだけ動いて止まる
-  swipe.dx=x;slide(swipe.card,x,false);
+  slideLater(swipe.card,x);
 },{passive:true});
 function swipeEnd(){
   const s=swipe;swipe=null;
+  if(swRaf){cancelAnimationFrame(swRaf);swRaf=0}
   const moved=press?press.moved:99;cancelPress();
   if(s&&s.on){
     lastDrag=Date.now();
