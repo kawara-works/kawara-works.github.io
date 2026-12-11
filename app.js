@@ -136,7 +136,7 @@ board.addEventListener('submit',e=>{
 });
 board.addEventListener('click',e=>{
   const sw=e.target.closest('[data-sw]');
-  if(sw){const c=sw.closest('.card'),t=taskOf(c);swOpen=null;c.classList.remove('swiping','arm');c.style.transform='';sw.parentNode.remove();if(!t)return;if(sw.dataset.sw==='info')openSheet(t);else trashTask(t);return}
+  if(sw){const c=sw.closest('.card'),t=taskOf(c);swOpen=null;c.classList.remove('swiping','swanim');c.style.removeProperty('--sx');sw.remove();if(t)trashTask(t);return}
   const top=e.target.closest('[data-top]');
   if(top){newTop(top.dataset.top);return}
   const fill=e.target.closest('.fill');
@@ -256,8 +256,8 @@ document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{endEdit(true);tab=b.
 
 /* ---------- カードの操作：スワイプ・長押し・右クリック ---------- */
 const phone=()=>innerWidth<=760;
-const SW_W=172; // スワイプで出るボタンの幅
-let swOpen=null,press=null,lastPress=null,ctxAt=0;
+const SW_W=88; // スワイプで出る削除ボタンの幅（ここで止まる）
+let swOpen=null,press=null,ctxAt=0,ctxReady=false;
 const ICON_INFO='<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>';
 const ICON_DEL='<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>';
 function taskOf(card){return card&&tasks.find(x=>x.id===card.dataset.id)}
@@ -268,32 +268,38 @@ function trashTask(t){
 }
 function ensureActs(card){
   let el=card.querySelector('.swact');if(el)return el;
-  card.insertAdjacentHTML('beforeend',`<div class="swact"><button data-sw="info">${svg(ICON_INFO,18)}詳細</button><button data-sw="del" class="red">${svg(ICON_DEL,18)}削除</button></div>`);
+  card.insertAdjacentHTML('beforeend',`<button class="swact" data-sw="del">${svg(ICON_DEL,20)}<span>削除</span></button>`);
   return card.querySelector('.swact');
 }
+// カードの中身だけを左にずらし、空いた右側に削除ボタンを見せる（カードの外にははみ出さない）
 function slide(card,x,anim){
-  card.style.transition=anim?'transform .2s ease':'';
-  card.style.transform=x?`translateX(${x}px)`:'';
-  card.classList.toggle('swiping',!!x||!anim);
+  card.classList.toggle('swanim',!!anim);
+  card.classList.add('swiping');
+  card.style.setProperty('--sx',x+'px');
+  const a=card.querySelector('.swact');if(a)a.style.width=(-x)+'px';
 }
 function closeSw(){
   const c=swOpen;swOpen=null;if(!c)return;
   slide(c,0,true);
-  setTimeout(()=>{if(swOpen!==c){c.classList.remove('swiping','arm');const a=c.querySelector('.swact');if(a)a.remove();c.style.transition=''}if(pending)render()},210);
+  setTimeout(()=>{if(swOpen!==c){c.classList.remove('swiping','swanim');const a=c.querySelector('.swact');if(a)a.remove();c.style.removeProperty('--sx')}if(pending)render()},210);
 }
+function cancelPress(){if(press){clearTimeout(press.timer);press=null}}
 board.addEventListener('touchstart',e=>{
   if(!phone()||e.touches.length!==1)return;
   const p=e.touches[0],card=e.target.closest('.card');
-  if(swOpen&&!e.target.closest('.swact')){if(swOpen!==card){closeSw();lastDrag=Date.now();press=null;swipe=null;return}}
-  press=card&&!card.classList.contains('editing')&&!e.target.closest('.chk,.swact')?{card,x:p.clientX,y:p.clientY,t:Date.now(),moved:0}:null;
-  lastPress=press;
-  if(!press||dragging){swipe=null;return}
+  cancelPress();
+  if(swOpen&&!e.target.closest('.swact')){if(swOpen!==card){closeSw();lastDrag=Date.now();swipe=null;return}}
+  if(!card||card.classList.contains('editing')||e.target.closest('.chk,.swact')||dragging){swipe=null;return}
+  // 長押し：押したまま一定時間でメニュー
+  const pr={card,x:p.clientX,y:p.clientY,moved:0};
+  pr.timer=setTimeout(()=>{if(press===pr&&pr.moved<10&&!(swipe&&swipe.on)&&!dragging){press=null;swipe=null;openCtx(card)}},480);
+  press=pr;
   const base=swOpen===card?-SW_W:0;
   swipe={card,x:p.clientX,y:p.clientY,base,dx:base,on:base!==0,dead:false};
 },{passive:true});
 board.addEventListener('touchmove',e=>{
   const p=e.touches[0];
-  if(press)press.moved=Math.max(press.moved,Math.hypot(p.clientX-press.x,p.clientY-press.y));
+  if(press){press.moved=Math.max(press.moved,Math.hypot(p.clientX-press.x,p.clientY-press.y));if(press.moved>=10)cancelPress()}
   if(!swipe||swipe.dead)return;
   if(dragging){swipe=null;return}
   const dx=p.clientX-swipe.x,dy=p.clientY-swipe.y;
@@ -302,41 +308,33 @@ board.addEventListener('touchmove',e=>{
     if(dx<0&&Math.abs(dx)>Math.abs(dy)*1.3)swipe.on=true;
     else{swipe.dead=true;return}
   }
-  const act=ensureActs(swipe.card);
+  ensureActs(swipe.card);
   let x=Math.min(0,swipe.base+dx);
-  act.style.width=Math.max(SW_W,-x)+'px';
+  if(x<-SW_W)x=-SW_W-Math.sqrt(-SW_W-x)*2; // ボタンの幅より先は少しだけ動いて止まる
   swipe.dx=x;slide(swipe.card,x,false);
-  swipe.card.classList.toggle('arm',-x>swipe.card.offsetWidth*.6);
 },{passive:true});
 function swipeEnd(){
   const s=swipe;swipe=null;
-  const pr=press;press=null;
+  const moved=press?press.moved:99;cancelPress();
   if(s&&s.on){
     lastDrag=Date.now();
-    const c=s.card,w=c.offsetWidth,x=s.dx;
-    if(s.base&&pr&&pr.moved<10){closeSw();return} // 開いているカードをタップ：閉じる
-    if(-x>w*.6){ // 大きくスワイプ：そのまま破棄へ
-      slide(c,-w-40,true);swOpen=null;
-      setTimeout(()=>{trashTask(taskOf(c));},190);
-    }else if(-x>SW_W*.45){ // 途中まで：詳細と削除を出したまま止める
-      if(swOpen&&swOpen!==c)closeSw();
-      swOpen=c;c.classList.remove('arm');slide(c,-SW_W,true);const a=c.querySelector('.swact');if(a)a.style.width=SW_W+'px';
-    }else{swOpen=c;closeSw()}
+    const c=s.card;
+    if(s.base&&moved<10){swOpen=c;closeSw();return} // 開いているカードをタップ：閉じる
+    if(-s.dx>SW_W*.45){if(swOpen&&swOpen!==c)closeSw();swOpen=c;slide(c,-SW_W,true)}
+    else{swOpen=c;closeSw()}
     return;
   }
-  // 長押し（動かさずに離した）：メニュー
-  if(pr&&!dragging&&pr.moved<10&&Date.now()-pr.t>=450){lastDrag=Date.now();openCtx(pr.card)}
   if(pending&&!swOpen)render();
 }
 board.addEventListener('touchend',swipeEnd);
-board.addEventListener('touchcancel',()=>{if(swipe&&swipe.on){const c=swipe.card;swOpen=c;closeSw()}swipe=null;press=null});
+board.addEventListener('touchcancel',()=>{cancelPress();if(swipe&&swipe.on){swOpen=swipe.card;closeSw()}swipe=null});
 
 /* 長押し・右クリックのメニュー */
 function openCtx(card,px,py){
   if(Date.now()-ctxAt<400)return;
   const t=taskOf(card);if(!t)return;
   if(inline)endEdit(true);
-  closeSw();ctxAt=Date.now();
+  closeSw();ctxAt=Date.now();ctxReady=false;
   const r=card.getBoundingClientRect(),ctx=$('ctx'),m=$('ctxm');
   const done=t.lane==='done'||t.lane==='trash';
   const moves=LANES.filter(l=>l.k!==t.lane);
@@ -361,7 +359,7 @@ function openCtx(card,px,py){
 }
 function closeCtx(){$('ctx').classList.remove('open');$('ctxcard').style.display='none'}
 $('ctx').addEventListener('click',e=>{
-  if(Date.now()-ctxAt<450)return; // 長押しを離したときのタップは無視
+  if(!ctxReady)return; // 長押しを離したときのタップは無視（メニューを触り直してから）
   const b=e.target.closest('[data-c]');
   if(!b){closeCtx();return}
   const t=tasks.find(x=>x.id===$('ctxm').dataset.id);closeCtx();if(!t)return;
@@ -373,6 +371,7 @@ $('ctx').addEventListener('click',e=>{
   else if(c==='tab'){const prev={...t},save=tab;tab=b.dataset.k;const n={...t,tab:b.dataset.k,order:edgeOrder(t.lane,true)};tab=save;put(n);render();toast((b.dataset.k==='work'?'仕事':'個人')+'へ移しました',()=>{put(prev);render()})}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('ctx').classList.contains('open'))closeCtx()});
+['touchstart','mousedown'].forEach(t=>$('ctx').addEventListener(t,()=>{ctxReady=true},{passive:true}));
 // PC：右クリックでメニュー
 board.addEventListener('contextmenu',e=>{
   if(phone())return;
@@ -397,14 +396,10 @@ function initSort(){
   board.querySelectorAll('.list').forEach(el=>Sortable.create(el,{
     group:'lanes',draggable:'.card',animation:160,delay:220,delayOnTouchOnly:true,touchStartThreshold:6,
     ghostClass:'ghost',chosenClass:'chosen',filter:'.chk,.info,.editing,.swact',preventOnFilter:false,
-    onStart:()=>{dragging=true;dropChip=null;document.body.classList.add('dragging')},
+    onStart:()=>{dragging=true;dropChip=null;cancelPress();closeCtx();document.body.classList.add('dragging')},
     onEnd:ev=>{
       document.body.classList.remove('dragging');
       const chip=dropChip;dropChip=null;markChip(null);
-      const lp=lastPress;
-      if(!chip&&phone()&&lp&&lp.card===ev.item&&lp.moved<10&&Date.now()-lp.t>=450&&ev.from===ev.to&&ev.oldIndex===ev.newIndex){
-        dragging=false;lastDrag=Date.now();openCtx(lp.card);render(true);return; // 動かさずに長押し：メニュー
-      }
       if(chip){ // 上のレーン名に重ねて離したら、そのレーンの一番上へ
         const t=tasks.find(x=>x.id===ev.item.dataset.id);
         dragging=false;lastDrag=Date.now();
