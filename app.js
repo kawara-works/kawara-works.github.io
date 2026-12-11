@@ -350,6 +350,7 @@ function openCtx(card,px,py){
   const t=taskOf(card);if(!t)return;
   if(inline)endEdit(true);
   closeSw();ctxAt=Date.now();ctxReady=false;
+  try{getSelection().removeAllRanges()}catch(e){}
   const r=card.getBoundingClientRect(),ctx=$('ctx'),m=$('ctxm');
   const done=t.lane==='done'||t.lane==='trash';
   const moves=LANES.filter(l=>l.k!==t.lane);
