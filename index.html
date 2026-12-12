@@ -50,9 +50,9 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .al.over{background:#fff;color:var(--warn)}
 .al.soon{background:#ffd966;color:#5c4100}
 #meBtn{border-radius:50%}
-.tabs{display:flex;gap:6px;max-width:1840px;margin:14px auto 0;overflow-x:auto;scrollbar-width:none;align-items:flex-end}
+.tabs{display:flex;gap:6px;max-width:1840px;margin:14px auto 0;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;align-items:flex-end;scroll-padding:0 16px}
 .tabs::-webkit-scrollbar{display:none}
-.tab{flex:1 1 0;min-width:96px;max-width:200px;padding:11px 12px 13px;border-radius:16px 16px 0 0;font-weight:700;font-size:17px;color:rgba(255,255,255,.88);display:flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap}
+.tab{flex:1 0 auto;min-width:96px;max-width:70vw;padding:11px 12px 13px;border-radius:16px 16px 0 0;font-weight:700;font-size:17px;color:rgba(255,255,255,.88);display:flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap}
 .tab span{overflow:hidden;text-overflow:ellipsis}
 .tab i{flex:none;width:9px;height:9px;border-radius:50%;background:var(--tc);box-shadow:0 0 0 1.5px rgba(255,255,255,.85)}
 .tab[aria-selected=true]{background:var(--bg);color:var(--ink)}

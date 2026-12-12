@@ -208,11 +208,15 @@ function toast(msg,fn){
 }
 $('tUndo').onclick=()=>{undoFn&&undoFn();undoFn=null;$('toast').classList.remove('show')};
 
-board.addEventListener('submit',e=>{
-  e.preventDefault();const f=e.target,inp=f.querySelector('input'),v=inp.value.trim();if(!v)return;
+// 追加欄：Enterで追加。Enterを押さずに離れても、書いた文字はタスクとして残す
+function addFrom(f){
+  const inp=f.querySelector('input'),v=inp.value.replace(/\s+/g,' ').trim();if(!v)return false;
   put({id:uid(),tab,lane:f.dataset.lane,title:v,note:'',date:'',time:'',order:edgeOrder(f.dataset.lane,false),created:Date.now()});
-  inp.value='';render();
-});
+  inp.value='';return true;
+}
+function flushAdds(){let n=false;board.querySelectorAll('form.add').forEach(f=>{if(addFrom(f))n=true});if(n)render()}
+board.addEventListener('submit',e=>{e.preventDefault();if(addFrom(e.target))render()});
+board.addEventListener('focusout',e=>{const f=e.target.closest&&e.target.closest('form.add');if(f&&addFrom(f))render()});
 board.addEventListener('click',e=>{
   const sw=e.target.closest('[data-sw]');
   if(sw){const c=cardEl(sw.dataset.id),t=c&&taskOf(c);swOpen=null;if(c)unslide(c);else sw.remove();if(t)trashTask(t);return}
@@ -357,6 +361,7 @@ function startEdit(id,x,y){
 }
 // save=true で保存して終了、false で元に戻して終了。戻り値は保存したタスク
 function endEdit(save){
+  flushAdds();
   if(!inline)return null;
   const {id,orig}=inline;inline=null;
   const card=cardEl(id),tt=card&&card.querySelector('.tt');
@@ -408,7 +413,7 @@ function newBelow(t){
 }
 // 先頭に新しいタスクを足して、すぐ入力できるようにする
 function newTop(k){
-  if(inline)endEdit(true);
+  if(inline)endEdit(true);else flushAdds();
   draft={id:uid(),tab,lane:k,title:'',note:'',date:'',time:'',order:edgeOrder(k,true),created:Date.now()};
   render(true);
   startEdit(draft.id);
