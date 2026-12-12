@@ -107,11 +107,23 @@ function laneTasks(k){
   const a=allTasks().filter(t=>tabOf(t)===tab&&t.lane===k);
   return a.sort((x,y)=>(x.order??0)-(y.order??0));
 }
-function cardHTML(t,i,k){
+// 完了：今日と昨日の分はそのまま、それより前は「前の完了」にたたむ
+let foldOld=(()=>{try{return localStorage.getItem('kb_fold')!=='0'}catch(e){return true}})();
+function recentFrom(){const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-1);return d.getTime()}
+// ダークモード／ライトモード
+const isDark=()=>document.documentElement.dataset.theme==='dark';
+function mixHex(a,b,t){const p=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),x=p(a),y=p(b);return '#'+x.map((v,i)=>Math.round(v*t+y[i]*(1-t)).toString(16).padStart(2,'0')).join('')}
+const ICON_SUN='<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>';
+const ICON_MOON='<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>';
+function drawTheme(){const b=$('themeBtn');if(!b)return;const d=isDark();b.innerHTML=svg(d?ICON_SUN:ICON_MOON,22);b.setAttribute('aria-label',d?'ライトモードにする':'ダークモードにする')}
+$('themeBtn').addEventListener('click',()=>{const m=isDark()?'light':'dark';document.documentElement.dataset.theme=m;try{localStorage.setItem('kb_theme',m)}catch(e){}drawTheme();renderTabs()});
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',e=>{try{if(localStorage.getItem('kb_theme'))return}catch(_){}document.documentElement.dataset.theme=e.matches?'dark':'light';drawTheme();renderTabs()});
+drawTheme();
+function cardHTML(t,i,k,old){
   const du=dueInfo(t);
   const chk=`<button class="chk" data-act="chk" aria-label="${k==='done'||k==='trash'?'やることに戻す':'完了にする'}"><i>${k==='done'?svg('<path d="M6 12l4 4 8-8"/>',14):''}</i></button>`;
   const mark=du&&(k==='todo'||k==='wait')&&du.cls?' due-'+du.cls:'';
-  return `<div class="card ${k}${mark}" data-id="${esc(t.id)}"${flying.has(t.id)?' style="visibility:hidden"':''}>${chk}<div class="body">
+  return `<div class="card ${k}${mark}${old?' old':''}" data-id="${esc(t.id)}"${flying.has(t.id)?' style="visibility:hidden"':''}>${chk}<div class="body">
     <div class="tt" data-ph="${k==='wait'?'待ち':'やること'}">${esc(t.title)}</div>
     ${t.note&&t.note.trim()?`<div class="nt">${esc(t.note.replace(/\s+$/,''))}</div>`:''}
     ${du&&k!=='done'&&k!=='trash'?`<span class="due ${du.cls}">${svg('<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',13)}${esc(du.label)}</span>`:''}
@@ -126,8 +138,13 @@ function render(force){
   for(const l of LANES){
     const a=laneTasks(l.k);
     const el=board.querySelector(`.list[data-lane=${l.k}]`);
-    el.querySelectorAll('.card,.swact').forEach(c=>c.remove());el.classList.remove('swl');
-    el.insertAdjacentHTML('afterbegin',a.map((t,i)=>cardHTML(t,i,l.k)).join(''));
+    el.querySelectorAll('.card,.swact,.oldbar').forEach(c=>c.remove());el.classList.remove('swl');
+    if(l.k==='done'){
+      const cut=recentFrom(),fresh=a.filter(t=>(t.doneAt||0)>=cut),old=a.filter(t=>(t.doneAt||0)<cut);
+      el.classList.toggle('fold',foldOld);
+      el.insertAdjacentHTML('afterbegin',fresh.map((t,i)=>cardHTML(t,i,l.k)).join('')
+        +(old.length?`<button type="button" class="oldbar" data-fold aria-expanded="${!foldOld}">${svg('<path d="M6 9l6 6 6-6"/>',16)}前の完了</button>`+old.map((t,i)=>cardHTML(t,i,l.k,true)).join(''):''));
+    }else el.insertAdjacentHTML('afterbegin',a.map((t,i)=>cardHTML(t,i,l.k)).join(''));
     $('c-'+l.k).textContent='';  // 件数は出さない（数の多さで疲れないように）
   }
   board.querySelector('[data-clear]').hidden=!laneTasks('trash').length;
@@ -141,7 +158,7 @@ function renderTabs(){
   const L=tabList();if(!tabById(tab))tab=L[0].id;
   const cur=tabById(tab),c=okColor(cur.color);
   document.body.style.setProperty('--acc',c);document.body.style.setProperty('--accsoft',soft(c));
-  document.querySelector('meta[name=theme-color]').content=c;
+  document.querySelector('meta[name=theme-color]').content=isDark()?mixHex(c,'#121116',.42):c;
   const box=$('tabs'),sl=box.scrollLeft;
   box.innerHTML=L.map(x=>`<button class="tab" role="tab" data-t="${esc(x.id)}" aria-selected="${x.id===tab}" style="--tc:${okColor(x.color)}"><i></i><span>${esc(x.name)}</span>${x.id===tab?`<em aria-label="タブを編集">${svg(ICON_PEN,13)}</em>`:''}</button>`).join('')
     +`<button class="tabadd" id="tabAdd" aria-label="タブを追加" title="タブを追加">${svg('<path d="M12 5v14M5 12h14"/>',18)}</button>`;
@@ -242,6 +259,7 @@ board.addEventListener('click',e=>{
   const sw=e.target.closest('[data-sw]');
   if(sw){const c=cardEl(sw.dataset.id),t=c&&taskOf(c);swOpen=null;if(c)unslide(c);else sw.remove();if(t)trashTask(t);return}
   if(e.target.closest('[data-clear]')){clearTrash();return}
+  if(e.target.closest('[data-fold]')){foldOld=!foldOld;try{localStorage.setItem('kb_fold',foldOld?'1':'0')}catch(_){}render();return}
   const top=e.target.closest('[data-top]');
   if(top){newTop(top.dataset.top);return}
   const fill=e.target.closest('.fill');
