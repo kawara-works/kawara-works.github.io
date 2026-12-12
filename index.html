@@ -135,10 +135,12 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
   body .toast{bottom:calc(env(safe-area-inset-bottom) + 92px);transform:translate(-50%,220px)}
   body .toast.show{transform:translate(-50%,0)}
   .addtop{display:none}
-  .card{touch-action:pan-y;position:relative;overflow:hidden}
-  .card.swiping>*{will-change:transform}
-  .card.swanim>*{transition:transform .22s cubic-bezier(.2,.8,.2,1)}
-  .swact{position:absolute;top:0;right:0;bottom:0;width:88px;transform:translate3d(88px,0,0);background:var(--warn);color:#fff;font-weight:700;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;overflow:hidden;white-space:nowrap;border-radius:0 14px 14px 0}
+  .list{position:relative}
+  .list.swl{overflow-x:clip}
+  .card{touch-action:pan-y;position:relative}
+  .card.swiping{z-index:1;will-change:transform}
+  .card.swanim,.swact.swanim{transition:transform .22s cubic-bezier(.2,.8,.2,1)}
+  .swact{position:absolute;right:0;width:80px;z-index:0;transform:translate3d(88px,0,0);background:var(--warn);color:#fff;font-weight:700;font-size:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;overflow:hidden;white-space:nowrap;border-radius:14px}
   .board,.board.tr{padding-bottom:calc(env(safe-area-inset-bottom) + 96px)!important}
   .board,.board.tr{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;padding-top:12px;scrollbar-width:none}
   .board::-webkit-scrollbar{display:none}

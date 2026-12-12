@@ -122,7 +122,7 @@ function render(force){
   for(const l of LANES){
     const a=laneTasks(l.k);
     const el=board.querySelector(`.list[data-lane=${l.k}]`);
-    el.querySelectorAll('.card').forEach(c=>c.remove());
+    el.querySelectorAll('.card,.swact').forEach(c=>c.remove());el.classList.remove('swl');
     el.insertAdjacentHTML('afterbegin',a.map((t,i)=>cardHTML(t,i,l.k)).join(''));
     $('c-'+l.k).textContent=a.length||'';
   }
@@ -174,7 +174,7 @@ board.addEventListener('submit',e=>{
 });
 board.addEventListener('click',e=>{
   const sw=e.target.closest('[data-sw]');
-  if(sw){const c=sw.closest('.card'),t=taskOf(c);swOpen=null;unslide(c);if(t)trashTask(t);return}
+  if(sw){const c=cardEl(sw.dataset.id),t=c&&taskOf(c);swOpen=null;if(c)unslide(c);else sw.remove();if(t)trashTask(t);return}
   const top=e.target.closest('[data-top]');
   if(top){newTop(top.dataset.top);return}
   const fill=e.target.closest('.fill');
@@ -364,7 +364,7 @@ $('tabDel').onclick=()=>{
 
 /* ---------- カードの操作：スワイプ・長押し・右クリック ---------- */
 const phone=()=>innerWidth<=760;
-const SW_W=88; // スワイプで出る削除ボタンの幅（ここで止まる）
+const SW_W=88; // スワイプで止まる位置（削除ボタン80px＋すき間8px）
 let swOpen=null,press=null,ctxAt=0,ctxReady=false;
 const ICON_INFO='<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>';
 const ICON_DEL='<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>';
@@ -374,20 +374,25 @@ function trashTask(t){
   if(t.lane==='trash'){const p={...t};remove(t.id);render();toast('削除しました',()=>{put(p);render()})}
   else toast('破棄しました',moveTo(t,'trash',true));
 }
+// 削除ボタンはカードの外（レーンの右端）に置き、カードが枠ごと左へ動くと外から出てくる
 function ensureActs(card){
-  let el=card.querySelector('.swact');if(el)return el;
-  card.insertAdjacentHTML('beforeend',`<button class="swact" data-sw="del">${svg(ICON_DEL,20)}<span>削除</span></button>`);
-  return card.querySelector('.swact');
+  const list=card.parentElement;
+  let el=list.querySelector(`.swact[data-id="${CSS.escape(card.dataset.id)}"]`);if(el)return el;
+  list.querySelectorAll('.swact').forEach(x=>x.remove());
+  list.insertAdjacentHTML('beforeend',`<button class="swact" data-sw="del" data-id="${esc(card.dataset.id)}">${svg(ICON_DEL,20)}<span>削除</span></button>`);
+  el=list.lastElementChild;
+  el.style.top=card.offsetTop+'px';el.style.height=card.offsetHeight+'px';
+  list.classList.add('swl');
+  return el;
 }
-// カードの中身だけを左にずらし、空いた右側に削除ボタンを見せる（カードの外にははみ出さない）
+const actOf=card=>card.parentElement&&card.parentElement.querySelector(`.swact[data-id="${CSS.escape(card.dataset.id)}"]`);
 // 動かすのは transform だけにして、指の動きは1フレームに1回だけ反映する（カクつき防止）
 function slide(card,x,anim){
   card.classList.toggle('swanim',!!anim);
   card.classList.add('swiping');
   card.dataset.sx=x;
-  for(const el of card.children){
-    el.style.transform=`translate3d(${el.classList.contains('swact')?SW_W+x:x}px,0,0)`;
-  }
+  card.style.transform=`translate3d(${x}px,0,0)`;
+  const a=actOf(card);if(a){a.classList.toggle('swanim',!!anim);a.style.transform=`translate3d(${Math.max(0,x+SW_W)}px,0,0)`}
 }
 let swRaf=0;
 function slideLater(card,x){
@@ -396,9 +401,9 @@ function slideLater(card,x){
   swRaf=requestAnimationFrame(()=>{swRaf=0;if(swipe&&swipe.card===card)slide(card,swipe.dx,false)});
 }
 function unslide(c){
-  c.classList.remove('swiping','swanim');delete c.dataset.sx;
-  const a=c.querySelector('.swact');if(a)a.remove();
-  for(const el of c.children)el.style.removeProperty('transform');
+  c.classList.remove('swiping','swanim');delete c.dataset.sx;c.style.removeProperty('transform');
+  const a=actOf(c);if(a)a.remove();
+  if(c.parentElement&&!c.parentElement.querySelector('.swact'))c.parentElement.classList.remove('swl');
 }
 function closeSw(){
   const c=swOpen;swOpen=null;if(!c)return;
