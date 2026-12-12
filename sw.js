@@ -6,7 +6,7 @@ const ASSETS=['./','./index.html','./app.js','./firebase-config.js','./manifest.
   './icons/icon-192.png','./icons/icon-512.png','./icons/apple-touch-icon.png','./icons/favicon-32.png'];
 
 self.addEventListener('install',e=>{
-  e.waitUntil(caches.open(CORE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting()));
+  e.waitUntil(caches.open(CORE).then(c=>c.addAll(ASSETS.map(u=>new Request(u,{cache:'reload'}))))  // ブラウザの一時保存を飛ばして必ず最新を取る.then(()=>self.skipWaiting()));
 });
 self.addEventListener('activate',e=>{
   e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CORE&&k!==FONTS).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));
@@ -33,7 +33,7 @@ self.addEventListener('fetch',e=>{
   // そのほか：保存しておいたものをすぐ返し、裏で新しくする
   e.respondWith(caches.open(CORE).then(async c=>{
     const hit=await c.match(req,{ignoreSearch:true});
-    const net=fetch(req).then(res=>{if(res.ok)c.put(req,res.clone());return res}).catch(()=>hit);
+    const net=fetch(req,{cache:'no-cache'}).then(res=>{if(res.ok)c.put(req,res.clone());return res}).catch(()=>hit);
     return hit||net;
   }));
 });

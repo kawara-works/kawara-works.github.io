@@ -914,7 +914,7 @@ if('serviceWorker' in navigator){
   const hadSW=!!navigator.serviceWorker.controller;let reloadWanted=false;
   const tryReload=()=>{if(reloadWanted&&!inline&&!dragging&&!$('veil').classList.contains('open')&&!$('tabVeil').classList.contains('open')){reloadWanted=false;location.reload()}};
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadSW){reloadWanted=true;tryReload()}});
-  addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(reg=>{
+  addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){reg.update().catch(()=>{});tryReload()}});
   }).catch(()=>{}));
 }
