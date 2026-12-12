@@ -1,7 +1,7 @@
 // マイかんばん Service Worker
 const BUILD='__BUILD__'; // 公開のたびに自動で書き換わります
 const CORE='core-'+BUILD, FONTS='fonts-v1';
-const ASSETS=['./','./index.html','./app.js','./firebase-config.js','./manifest.webmanifest',
+const ASSETS=['./','./index.html','./app.js','./plant.js','./firebase-config.js','./manifest.webmanifest',
   './vendor/firebase.js','./vendor/Sortable.min.js',
   './icons/icon-192.png','./icons/icon-512.png','./icons/apple-touch-icon.png','./icons/favicon-32.png'];
 

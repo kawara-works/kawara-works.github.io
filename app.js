@@ -98,7 +98,7 @@ function dueInfo(t){
 /* ---------- 描画 ---------- */
 const board=$('board');
 board.innerHTML=LANES.map(l=>`<section class="lane" id="lane-${l.k}" style="--c:${l.c}">
-  <div class="lh">${svg(l.i)}${l.n}<span id="c-${l.k}"></span>${l.k==='trash'?`<button class="clr" data-clear hidden title="破棄のタスクをまとめて消す">${svg('<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/>',15)}空にする</button>`:''}${l.k=='todo'||l.k=='wait'?`<button class="addtop" data-top="${l.k}" aria-label="${l.n}の先頭に追加" title="先頭に追加">${svg('<path d="M12 5v14M5 12h14"/>',18)}</button>`:''}</div>
+  <div class="lh">${svg(l.i)}${l.n}${l.k==='done'?'<button type="button" class="pot" id="potBtn" data-pot aria-label="今週の鉢と花だん" hidden></button>':''}<span id="c-${l.k}"></span>${l.k==='trash'?`<button class="clr" data-clear hidden title="破棄のタスクをまとめて消す">${svg('<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/>',15)}空にする</button>`:''}${l.k=='todo'||l.k=='wait'?`<button class="addtop" data-top="${l.k}" aria-label="${l.n}の先頭に追加" title="先頭に追加">${svg('<path d="M12 5v14M5 12h14"/>',18)}</button>`:''}</div>
   <div class="list" data-lane="${l.k}">${l.k==='todo'||l.k==='wait'?`<form class="add" data-lane="${l.k}">${svg('<path d="M12 5v14M5 12h14"/>')}<input type="text" placeholder="${l.k==='todo'?'やることを追加':'待ちを追加'}" enterkeyhint="next" aria-label="${l.n}に追加"></form>`:''}<div class="fill" data-lane="${l.k}"></div></div>
 </section>`).join('');
 
@@ -107,6 +107,31 @@ function laneTasks(k){
   const a=allTasks().filter(t=>tabOf(t)===tab&&t.lane===k);
   return a.sort((x,y)=>(x.order??0)-(y.order??0));
 }
+/* ---------- 育つ植物（ためし中。plant.js とこのまとまりを消せば外せます） ---------- */
+let plantOn=(()=>{try{return localStorage.getItem('kb_plant')!=='0'}catch(e){return true}})(),plantLast=null,plantSt=null;
+const plantPop=document.createElement('div');plantPop.className='duepop';plantPop.id='plantPop';plantPop.innerHTML='<div class="dpm plantm"></div>';document.body.appendChild(plantPop);
+plantPop.addEventListener('click',()=>plantPop.classList.remove('open'));
+function drawPlant(){
+  const b=$('potBtn');if(!b)return;
+  const P=window.KBPlant;
+  if(!P||!plantOn){b.hidden=true;plantLast=null;return}
+  plantSt=P.state(tasks,user&&user.uid);b.hidden=false;
+  b.innerHTML=P.svg(plantSt.stage,plantSt.color,30);
+  const up=plantLast!==null&&plantSt.stage>plantLast;plantLast=plantSt.stage;
+  if(up&&!calm())setTimeout(()=>{const v=$('potBtn')&&$('potBtn').querySelector('svg');if(v&&v.animate)v.animate([{transform:'scale(1)'},{transform:'translateY(-5px) scale(1.4) rotate(-8deg)',offset:.4},{transform:'scale(.94)',offset:.7},{transform:'none'}],{duration:620,easing:'ease-out'})},flying.size?1350:150);
+}
+function openPlant(){
+  const P=window.KBPlant;if(!P||!plantSt)return;
+  const m=plantPop.querySelector('.plantm'),g=plantSt.garden;
+  m.innerHTML=`<div class="dph">今週の鉢</div><div class="potbig">${P.svg(plantSt.stage,plantSt.color,96)}</div>
+    <div class="dph">花だん</div>${g.length?`<div class="garden">${g.map(x=>`<span title="${x.week}の週">${P.bloom(x.color,34)}</span>`).join('')}</div>`:'<p class="gnone">咲いた花はここに並びます</p>'}
+    <p class="gnote">完了するたびに育って、毎週月曜に新しい芽から始まります</p>`;
+  const r=$('potBtn').getBoundingClientRect();
+  m.style.top=Math.min(r.bottom+8,innerHeight-360)+'px';m.style.right='';m.style.left=Math.max(8,Math.min(r.left-20,innerWidth-268))+'px';
+  plantPop.classList.add('open');
+}
+if($('swPlant')){$('swPlant').checked=plantOn;$('swPlant').addEventListener('change',e=>{plantOn=e.target.checked;try{localStorage.setItem('kb_plant',plantOn?'1':'0')}catch(_){}render(true)})}
+/* ---------- 育つ植物ここまで ---------- */
 // 完了：今日と昨日の分はそのまま、それより前は「前の完了」にたたむ
 let foldOld=(()=>{try{return localStorage.getItem('kb_fold')!=='0'}catch(e){return true}})();
 function recentFrom(){const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-1);return d.getTime()}
@@ -148,6 +173,7 @@ function render(force){
     $('c-'+l.k).textContent='';  // 件数は出さない（数の多さで疲れないように）
   }
   board.querySelector('[data-clear]').hidden=!laneTasks('trash').length;
+  drawPlant(); // 育つ植物
   $('lane-trash').hidden=!showTrash;
   board.classList.toggle('tr',showTrash);
   $('chips').innerHTML=LANES.filter(l=>l.k!=='trash'||showTrash).map(l=>`<button data-go="${l.k}" style="--c:${l.c};color:${l.c}">${l.n}</button>`).join('');
@@ -259,6 +285,7 @@ board.addEventListener('click',e=>{
   const sw=e.target.closest('[data-sw]');
   if(sw){const c=cardEl(sw.dataset.id),t=c&&taskOf(c);swOpen=null;if(c)unslide(c);else sw.remove();if(t)trashTask(t);return}
   if(e.target.closest('[data-clear]')){clearTrash();return}
+  if(e.target.closest('[data-pot]')){openPlant();return} // 育つ植物
   if(e.target.closest('[data-fold]')){foldOld=!foldOld;try{localStorage.setItem('kb_fold',foldOld?'1':'0')}catch(_){}render();return}
   const top=e.target.closest('[data-top]');
   if(top){newTop(top.dataset.top);return}

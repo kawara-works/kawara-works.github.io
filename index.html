@@ -141,6 +141,12 @@ body.tabdrag,body.tabdrag *{cursor:grabbing!important}
 .chk i{width:22px;height:22px;border-radius:50%;border:2px solid var(--c);display:grid;place-items:center;color:#fff}
 .done .chk i{background:var(--done);border-color:var(--done)}
 /* 前の完了はたたんで小さく */
+.pot{width:34px;height:34px;margin:-8px 0 -6px -2px;display:grid;place-items:center;border-radius:10px}
+.pot:hover{background:var(--card)}.pot svg{transform-origin:50% 90%}.pot[hidden]{display:none}
+.plantm{min-width:240px;max-width:260px;align-items:stretch}
+.potbig{display:grid;place-items:center;padding:4px 0 8px}
+.garden{display:flex;flex-wrap:wrap;gap:2px;padding:0 6px 4px}
+.gnone,.gnote{margin:0;padding:0 10px 6px;font-size:13px;color:var(--mute)}.gnote{padding-top:6px;border-top:1px solid var(--line);margin-top:4px;font-size:12px}
 .oldbar{display:flex;align-items:center;gap:6px;width:100%;padding:8px 10px;margin:2px 0;border-radius:12px;font-size:14px;font-weight:700;color:var(--mute)}
 .oldbar:hover{background:var(--soft)}
 .oldbar svg{transition:transform .2s}.list.fold .oldbar svg{transform:rotate(-90deg)}
@@ -301,6 +307,7 @@ body.tabdrag,body.tabdrag *{cursor:grabbing!important}
       <button class="act" id="exportBtn"><span class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></span>書き出す（JSON）</button>
       <button class="act" id="importBtn"><span class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 15V4M7 9l5-5 5 5M5 20h14"/></svg></span>読み込む（JSON）</button>
     </div>
+    <div class="grp"><div class="row"><span class="ico" style="background:#5bb37c"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 21v-9M12 12c0-4 3-6 7-6 0 4-3 6-7 6zM12 14c0-3-2.5-5-6-5 0 3 2.5 5 6 5z"/></svg></span><label for="swPlant">育つ植物<small>完了すると鉢の植物が育ちます</small></label><input type="checkbox" class="sw" id="swPlant"></div></div>
     <input type="file" id="importFile" accept="application/json,.json,.txt" hidden>
     <button class="del" id="logoutBtn">ログアウト</button>
   </div>
@@ -318,6 +325,7 @@ body.tabdrag,body.tabdrag *{cursor:grabbing!important}
 <div class="toast" id="toast"><span id="tMsg"></span><button id="tUndo">元に戻す</button></div>
 
 <script src="vendor/Sortable.min.js"></script>
+<script src="plant.js"></script><!-- 育つ植物 -->
 <script type="module" src="app.js"></script>
 </body>
 </html>
