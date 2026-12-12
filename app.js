@@ -98,7 +98,7 @@ function dueInfo(t){
 /* ---------- 描画 ---------- */
 const board=$('board');
 board.innerHTML=LANES.map(l=>`<section class="lane" id="lane-${l.k}" style="--c:${l.c}">
-  <div class="lh">${svg(l.i)}${l.n}<span id="c-${l.k}"></span>${l.k=='todo'||l.k=='wait'?`<button class="addtop" data-top="${l.k}" aria-label="${l.n}の先頭に追加" title="先頭に追加">${svg('<path d="M12 5v14M5 12h14"/>',18)}</button>`:''}</div>
+  <div class="lh">${svg(l.i)}${l.n}<span id="c-${l.k}"></span>${l.k==='trash'?`<button class="clr" data-clear hidden title="破棄のタスクをまとめて消す">${svg('<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/>',15)}空にする</button>`:''}${l.k=='todo'||l.k=='wait'?`<button class="addtop" data-top="${l.k}" aria-label="${l.n}の先頭に追加" title="先頭に追加">${svg('<path d="M12 5v14M5 12h14"/>',18)}</button>`:''}</div>
   <div class="list" data-lane="${l.k}">${l.k==='todo'||l.k==='wait'?`<form class="add" data-lane="${l.k}">${svg('<path d="M12 5v14M5 12h14"/>')}<input type="text" placeholder="${l.k==='todo'?'やることを追加':'待ちを追加'}" enterkeyhint="next" aria-label="${l.n}に追加"></form>`:''}<div class="fill" data-lane="${l.k}"></div></div>
 </section>`).join('');
 
@@ -111,7 +111,7 @@ function cardHTML(t,i,k){
   const du=dueInfo(t);
   const chk=`<button class="chk" data-act="chk" aria-label="${k==='done'||k==='trash'?'やることに戻す':'完了にする'}"><i>${k==='done'?svg('<path d="M6 12l4 4 8-8"/>',14):''}</i></button>`;
   const mark=du&&(k==='todo'||k==='wait')&&du.cls?' due-'+du.cls:'';
-  return `<div class="card ${k}${mark}" data-id="${esc(t.id)}">${chk}<div class="body">
+  return `<div class="card ${k}${mark}" data-id="${esc(t.id)}"${flying.has(t.id)?' style="visibility:hidden"':''}>${chk}<div class="body">
     <div class="tt" data-ph="${k==='wait'?'待ち':'やること'}">${esc(t.title)}</div>
     ${t.note&&t.note.trim()?`<div class="nt">${esc(t.note.replace(/\s+$/,''))}</div>`:''}
     ${du&&k!=='done'&&k!=='trash'?`<span class="due ${du.cls}">${svg('<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',13)}${esc(du.label)}</span>`:''}
@@ -130,6 +130,7 @@ function render(force){
     el.insertAdjacentHTML('afterbegin',a.map((t,i)=>cardHTML(t,i,l.k)).join(''));
     $('c-'+l.k).textContent='';  // 件数は出さない（数の多さで疲れないように）
   }
+  board.querySelector('[data-clear]').hidden=!laneTasks('trash').length;
   $('lane-trash').hidden=!showTrash;
   board.classList.toggle('tr',showTrash);
   $('chips').innerHTML=LANES.filter(l=>l.k!=='trash'||showTrash).map(l=>`<button data-go="${l.k}" style="--c:${l.c};color:${l.c}">${l.n}</button>`).join('');
@@ -220,6 +221,7 @@ board.addEventListener('focusout',e=>{const f=e.target.closest&&e.target.closest
 board.addEventListener('click',e=>{
   const sw=e.target.closest('[data-sw]');
   if(sw){const c=cardEl(sw.dataset.id),t=c&&taskOf(c);swOpen=null;if(c)unslide(c);else sw.remove();if(t)trashTask(t);return}
+  if(e.target.closest('[data-clear]')){clearTrash();return}
   const top=e.target.closest('[data-top]');
   if(top){newTop(top.dataset.top);return}
   const fill=e.target.closest('.fill');
@@ -253,9 +255,12 @@ function stampSVG(){
   }
   return `<svg viewBox="0 0 80 80" width="72" height="72"><path d="${d}Z" fill="rgba(255,251,249,.92)" stroke="#ec5a4f" stroke-width="3.2" stroke-linejoin="round"/><circle cx="40" cy="40" r="21" fill="none" stroke="#ec5a4f" stroke-width="1.6" stroke-dasharray="2.5 3"/><text x="40" y="49.5" text-anchor="middle" font-size="27" font-weight="900" fill="#ec5a4f" font-family="Zen Maru Gothic,Hiragino Maru Gothic ProN,sans-serif">済</text><path d="M60 15l1.6 3.4 3.6.5-2.6 2.5.6 3.6-3.2-1.7-3.2 1.7.6-3.6-2.6-2.5 3.6-.5z" fill="#ffc75f"/></svg>`;
 }
+// 飛んでいる途中のカードは、完了レーンに先に出さない（同期で描き直されても隠したまま）
+const flying=new Set();
 function completeTask(t){
   const card=cardEl(t.id),r0=card&&card.getBoundingClientRect();
   const clone=card&&r0&&r0.width&&!calm()?card.cloneNode(true):null;
+  if(clone)flying.add(t.id);
   const undo=moveTo(t,'done',true);
   const all=allDoneIn(tabOf(t));
   toast(all?'ぜんぶ完了！おつかれさまでした':'完了にしました',undo);
@@ -277,7 +282,7 @@ function flyDone(clone,r0,id,all){
   if(navigator.vibrate)navigator.vibrate(10);
   let chip=null,done=false;
   const finish=()=>{
-    if(done)return;done=true;layer.remove();
+    if(done)return;done=true;flying.delete(id);layer.remove();
     const e=cardEl(id);if(e){e.style.visibility='';e.animate([{transform:'scale(.92)'},{transform:'scale(1.03)'},{transform:'none'}],{duration:280,easing:'ease-out'})}
     if(chip)chip.animate([{transform:'scale(1)'},{transform:'scale(1.18)'},{transform:'scale(1)'}],{duration:320,easing:'ease-out'});
     if(all)confetti();
@@ -436,6 +441,7 @@ document.addEventListener('keydown',e=>{
 $('tabs').addEventListener('click',e=>{
   if(e.target.closest('#tabAdd')){endEdit(true);openTabSheet(null);return}
   const b=e.target.closest('[data-t]');if(!b)return;
+  if(Date.now()-lastDrag<350)return;
   endEdit(true);
   if(b.dataset.t===tab){openTabSheet(tab);return} // 選んでいるタブをもう一度押すと編集
   tab=b.dataset.t;render();board.scrollTo({left:0});
@@ -659,8 +665,33 @@ function hitChip(x,y){
 document.addEventListener('touchmove',e=>{const p=e.touches[0];if(p)hitChip(p.clientX,p.clientY)},{passive:true});
 document.addEventListener('dragover',e=>hitChip(e.clientX,e.clientY));
 document.addEventListener('pointermove',e=>{if(dragging)hitChip(e.clientX,e.clientY)},{passive:true});
+// 破棄レーンを空にする（このタブの分だけ。すぐ下のトーストで戻せる）
+function clearTrash(){
+  const gone=laneTasks('trash').map(x=>({...x}));if(!gone.length)return;
+  endEdit(true);gone.forEach(x=>remove(x.id));render();
+  toast(`破棄の${gone.length}件を消しました`,()=>{gone.forEach(x=>put(x));render()});
+}
+// タブの並べ替え：PCはドラッグ、スマホは長押ししてから動かす
+function initTabSort(){
+  Sortable.create($('tabs'),{
+    draggable:'.tab',filter:'#tabAdd',animation:160,direction:'horizontal',
+    delay:400,delayOnTouchOnly:true,touchStartThreshold:6,
+    ghostClass:'tabghost',chosenClass:'tabchosen',
+    onChoose:()=>{if(navigator.vibrate)navigator.vibrate(10)},
+    onStart:()=>{dragging=true;endEdit(true)},
+    onEnd:()=>{
+      dragging=false;lastDrag=Date.now();
+      if(!tabsReady()){render();return}
+      const ids=[...$('tabs').querySelectorAll('[data-t]')].map(b=>b.dataset.t);
+      const L=tabList();
+      ids.forEach((id,i)=>{const t=L.find(x=>x.id===id);if(t&&t.order!==(i+1)*1000)putTab({...t,order:(i+1)*1000})});
+      render();
+    }
+  });
+}
 function initSort(){
   if(!window.Sortable)return;
+  initTabSort();
   board.querySelectorAll('.list').forEach(el=>Sortable.create(el,{
     group:'lanes',draggable:'.card',animation:160,delay:220,delayOnTouchOnly:true,touchStartThreshold:6,
     ghostClass:'ghost',chosenClass:'chosen',filter:'.chk,.info,.editing,.swact',preventOnFilter:false,

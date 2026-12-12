@@ -86,6 +86,11 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .lh{display:flex;align-items:center;gap:8px;padding:2px 4px 10px;font-weight:900;font-size:17px}
 .lh svg{color:var(--c)}
 .lh span{margin-left:auto;font-size:13px;color:var(--mute);font-weight:700}
+.clr{display:flex;align-items:center;gap:4px;font-size:13px;font-weight:700;color:var(--mute);padding:5px 10px;border-radius:14px;margin:-5px -4px -5px 0}
+.clr:hover,.clr:focus-visible{background:var(--card);color:var(--warn)}
+.clr[hidden]{display:none}
+.tab.tabchosen{transform:scale(1.04)}
+.tab.tabghost{opacity:.45}
 .addtop{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:var(--c);margin:-4px -4px -4px 0;opacity:.45;transition:opacity .15s,background .15s}
 .addtop:hover,.addtop:focus-visible{opacity:1;background:var(--card)}
 .lane:hover .addtop{opacity:.9}
