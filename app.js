@@ -128,11 +128,11 @@ function render(force){
     const el=board.querySelector(`.list[data-lane=${l.k}]`);
     el.querySelectorAll('.card,.swact').forEach(c=>c.remove());el.classList.remove('swl');
     el.insertAdjacentHTML('afterbegin',a.map((t,i)=>cardHTML(t,i,l.k)).join(''));
-    $('c-'+l.k).textContent=a.length||'';
+    $('c-'+l.k).textContent='';  // 件数は出さない（数の多さで疲れないように）
   }
   $('lane-trash').hidden=!showTrash;
   board.classList.toggle('tr',showTrash);
-  $('chips').innerHTML=LANES.filter(l=>l.k!=='trash'||showTrash).map(l=>`<button data-go="${l.k}" style="--c:${l.c};color:${l.c}">${l.n}<span style="color:var(--mute)">${laneTasks(l.k).length}</span></button>`).join('');
+  $('chips').innerHTML=LANES.filter(l=>l.k!=='trash'||showTrash).map(l=>`<button data-go="${l.k}" style="--c:${l.c};color:${l.c}">${l.n}</button>`).join('');
   syncChip();
 }
 const ICON_PEN='<path d="M4 20h4L19 9l-4-4L4 16z"/>';
