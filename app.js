@@ -118,7 +118,7 @@ function cardHTML(t,i,k){
   </div><button class="info" data-act="info" aria-label="詳細" tabindex="-1">${svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.1"/>',20)}</button></div>`;
 }
 function render(force){
-  if(dragging||(swipe&&swipe.on)||(inline&&!force)){pending=true;return}
+  if(dragging||tabDrag||(swipe&&swipe.on)||(inline&&!force)){pending=true;return}
   swOpen=null;
   pending=false;
   renderTabs();
@@ -692,36 +692,74 @@ function clearTrash(){
   toast(`破棄の${gone.length}件を消しました`,()=>{gone.forEach(x=>put(x));render()});
 }
 // タブの並べ替え：PCはドラッグ、スマホは長押ししてから動かす
-// 動かしている間は横方向だけついてくる（縦にずれて欠けて見えないように）
-let tabDragOn=false,tabX0=0;
-const ptX=e=>(e.touches&&e.touches[0]?e.touches[0].clientX:e.clientX);
-$('tabs').addEventListener('pointerdown',e=>{tabX0=e.clientX},{passive:true});
-$('tabs').addEventListener('touchstart',e=>{tabX0=ptX(e)},{passive:true});
-function tabFollow(e){if(!tabDragOn)return;const f=document.querySelector('.tabfly');if(f)f.style.setProperty('--dx',(ptX(e)-tabX0)+'px')}
-document.addEventListener('pointermove',tabFollow,{passive:true});
-document.addEventListener('touchmove',tabFollow,{passive:true});
-document.addEventListener('mousemove',tabFollow,{passive:true});
-function initTabSort(){
-  Sortable.create($('tabs'),{
-    draggable:'.tab',filter:'#tabAdd',animation:160,direction:'horizontal',
-    delay:400,delayOnTouchOnly:true,touchStartThreshold:6,
-    forceFallback:true,fallbackOnBody:true,fallbackTolerance:4,fallbackClass:'tabfly',
-    ghostClass:'tabghost',chosenClass:'tabchosen',
-    onChoose:()=>{if(navigator.vibrate)navigator.vibrate(10)},
-    onStart:()=>{dragging=true;tabDragOn=true;endEdit(true);closeDue()},
-    onEnd:()=>{
-      dragging=false;tabDragOn=false;lastDrag=Date.now();
-      if(!tabsReady()){render();return}
-      const ids=[...$('tabs').querySelectorAll('[data-t]')].map(b=>b.dataset.t);
-      const L=tabList();
-      ids.forEach((id,i)=>{const t=L.find(x=>x.id===id);if(t&&t.order!==(i+1)*1000)putTab({...t,order:(i+1)*1000})});
-      render();
-    }
-  });
+// 並びは横の位置だけで決める（レーンやボタンの上で離してもOK、縦にはついてこない）
+let tabDrag=null,tabPress=null;
+const tabsBox=$('tabs');
+function tabStart(btn,x){
+  if(!tabsReady())return;
+  endEdit(true);closeDue();
+  const r=btn.getBoundingClientRect();
+  const fly=btn.cloneNode(true);fly.classList.add('tabfly');fly.removeAttribute('id');
+  Object.assign(fly.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});
+  document.body.appendChild(fly);btn.classList.add('tabghost');document.body.classList.add('tabdrag');
+  tabDrag={btn,fly,x0:x,x,raf:0};
+  if(navigator.vibrate)navigator.vibrate(10);
 }
+function tabMove(x){
+  const d=tabDrag;if(!d)return;d.x=x;
+  d.fly.style.setProperty('--dx',(x-d.x0)+'px');
+  const others=[...tabsBox.querySelectorAll('.tab')].filter(b=>b!==d.btn);
+  let before=$('tabAdd');
+  for(const b of others){const r=b.getBoundingClientRect();if(x<r.left+r.width/2){before=b;break}}
+  if(d.btn.nextElementSibling!==before){
+    const all=[...tabsBox.querySelectorAll('.tab')],old=new Map(all.map(b=>[b,b.getBoundingClientRect().left]));
+    tabsBox.insertBefore(d.btn,before);
+    all.forEach(b=>{if(b===d.btn)return;const dx=old.get(b)-b.getBoundingClientRect().left;if(dx&&b.animate)b.animate([{transform:`translateX(${dx}px)`},{transform:'none'}],{duration:160,easing:'ease-out'})});
+  }
+  // 端に近づいたら横にスクロール
+  const br=tabsBox.getBoundingClientRect();
+  if(!d.raf&&(x<br.left+36||x>br.right-36)){
+    const step=()=>{d.raf=0;if(tabDrag!==d)return;const v=d.x<br.left+36?-8:d.x>br.right-36?8:0;if(!v)return;tabsBox.scrollLeft+=v;tabMove(d.x);d.raf=requestAnimationFrame(step)};
+    d.raf=requestAnimationFrame(step);
+  }
+}
+function tabEnd(){
+  const d=tabDrag;if(!d)return;tabDrag=null;
+  cancelAnimationFrame(d.raf);d.fly.remove();d.btn.classList.remove('tabghost');document.body.classList.remove('tabdrag');
+  lastDrag=Date.now();
+  const ids=[...tabsBox.querySelectorAll('[data-t]')].map(b=>b.dataset.t),L=tabList();
+  ids.forEach((id,i)=>{const t=L.find(x=>x.id===id);if(t&&t.order!==(i+1)*1000)putTab({...t,order:(i+1)*1000})});
+  render();
+}
+// PC（マウス）：押して4px動いたら開始
+tabsBox.addEventListener('pointerdown',e=>{
+  if(e.pointerType!=='mouse'||e.button!==0)return;
+  const b=e.target.closest('.tab');if(!b)return;
+  tabPress={b,x:e.clientX,y:e.clientY,mouse:true};
+});
+document.addEventListener('pointermove',e=>{
+  if(e.pointerType!=='mouse')return;
+  if(tabPress&&tabPress.mouse&&!tabDrag&&Math.hypot(e.clientX-tabPress.x,e.clientY-tabPress.y)>4){tabStart(tabPress.b,tabPress.x);tabPress=null}
+  if(tabDrag){e.preventDefault();tabMove(e.clientX)}
+});
+document.addEventListener('pointerup',e=>{if(e.pointerType!=='mouse')return;tabPress=null;tabEnd()});
+// スマホ：400ms長押しで開始（その前に指が動いたら普通のスクロール）
+tabsBox.addEventListener('touchstart',e=>{
+  if(e.touches.length!==1)return;
+  const b=e.target.closest('.tab');if(!b)return;
+  const t=e.touches[0];
+  tabPress={b,x:t.clientX,y:t.clientY,timer:setTimeout(()=>{if(tabPress&&tabPress.b===b){tabStart(b,tabPress.x);tabPress=null}},400)};
+},{passive:true});
+document.addEventListener('touchmove',e=>{
+  const t=e.touches[0];if(!t)return;
+  if(tabPress&&!tabDrag&&Math.hypot(t.clientX-tabPress.x,t.clientY-tabPress.y)>8){clearTimeout(tabPress.timer);tabPress=null}
+  if(tabDrag){if(e.cancelable)e.preventDefault();tabMove(t.clientX)}
+},{passive:false});
+const tabTouchEnd=()=>{if(tabPress){clearTimeout(tabPress.timer);tabPress=null}if(tabDrag)tabEnd()};
+document.addEventListener('touchend',tabTouchEnd);document.addEventListener('touchcancel',tabTouchEnd);
+tabsBox.addEventListener('contextmenu',e=>{if(tabDrag)e.preventDefault()},true);
 function initSort(){
   if(!window.Sortable)return;
-  initTabSort();
   board.querySelectorAll('.list').forEach(el=>Sortable.create(el,{
     group:'lanes',draggable:'.card',animation:160,delay:220,delayOnTouchOnly:true,touchStartThreshold:6,
     ghostClass:'ghost',chosenClass:'chosen',filter:'.chk,.info,.editing,.swact',preventOnFilter:false,
@@ -912,7 +950,7 @@ if(!configured){
 // 新しい版を公開したら、開いたとき（戻ってきたとき）に自動で切り替える
 if('serviceWorker' in navigator){
   const hadSW=!!navigator.serviceWorker.controller;let reloadWanted=false;
-  const tryReload=()=>{if(reloadWanted&&!inline&&!dragging&&!$('veil').classList.contains('open')&&!$('tabVeil').classList.contains('open')){reloadWanted=false;location.reload()}};
+  const tryReload=()=>{if(reloadWanted&&!inline&&!dragging&&!tabDrag&&!$('veil').classList.contains('open')&&!$('tabVeil').classList.contains('open')){reloadWanted=false;location.reload()}};
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadSW){reloadWanted=true;tryReload()}});
   addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){reg.update().catch(()=>{});tryReload()}});
