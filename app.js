@@ -152,7 +152,7 @@ function dueList(cls){
   return tasks.filter(t=>(t.lane==='todo'||t.lane==='wait')&&(dueInfo(t)||{}).cls===cls)
     .sort((a,b)=>(a.date+(a.time||'99')).localeCompare(b.date+(b.time||'99')));
 }
-let dueSig='',dueIdx={over:-1,soon:-1};
+let dueSig='';
 function renderAlerts(){
   const o=dueList('over'),n=dueList('soon');
   dueSig=o.map(t=>t.id).join()+'|'+n.map(t=>t.id).join();
@@ -160,13 +160,9 @@ function renderAlerts(){
     +(n.length?`<button class="al soon" data-due="soon" title="期限が近いタスクへ" aria-label="期限が近い ${n.length}件">${svg('<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',15)}<span>もうすぐ</span><b>${n.length}</b></button>`:'');
   document.title=(o.length?`(${o.length}) `:'')+'マイかんばん';
 }
-// 押すたびに次のカードへ（ほかのタブにあればタブも切り替える）
-$('alerts').addEventListener('click',e=>{
-  const b=e.target.closest('[data-due]');if(!b)return;
-  const k=b.dataset.due,list=dueList(k);if(!list.length)return;
+// 押すと小さな一覧が出て、選んだタスクのカードへ飛ぶ
+function jumpTo(t){
   endEdit(true);
-  dueIdx[k]=(dueIdx[k]+1)%list.length;
-  const t=list[dueIdx[k]];
   if(tabOf(t)!==tab){tab=tabOf(t);render()}
   const card=cardEl(t.id);if(!card)return;
   if(phone()){const l=$('lane-'+t.lane);board.scrollTo({left:l.offsetLeft-(board.clientWidth-l.offsetWidth)/2,behavior:'smooth'})}
@@ -176,7 +172,31 @@ $('alerts').addEventListener('click',e=>{
     if(!phone()&&(r.left<board.getBoundingClientRect().left||r.right>innerWidth))card.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'});
     card.classList.remove('flash');void card.offsetWidth;card.classList.add('flash');
   },phone()?260:0);
+}
+const duePop=document.createElement('div');duePop.className='duepop';duePop.id='duePop';
+duePop.innerHTML='<div class="dpm" role="menu"></div>';document.body.appendChild(duePop);
+function closeDue(){duePop.classList.remove('open')}
+function openDue(b){
+  const k=b.dataset.due,list=dueList(k);if(!list.length)return;
+  endEdit(true);
+  const many=tabList().length>1;
+  const m=duePop.querySelector('.dpm');
+  m.className='dpm '+k;
+  m.innerHTML=`<div class="dph">${k==='over'?'期限切れ':'もうすぐ期限'}</div>`+list.map(t=>{
+    const du=dueInfo(t)||{label:''},tb=tabById(tabOf(t))||{};
+    const name=t.title||(t.note||'').trim().split('\n')[0]||'（無題）';
+    return `<button type="button" role="menuitem" data-jump="${esc(t.id)}"><span class="dpt">${esc(name)}</span><span class="dps">${many?`<i style="--tc:${okColor(tb.color)}"></i>${esc(tb.name||'')}　`:''}<b>${esc(du.label)}</b></span></button>`}).join('');
+  const r=b.getBoundingClientRect();
+  m.style.top=(r.bottom+8)+'px';m.style.right=Math.max(8,innerWidth-r.right)+'px';
+  duePop.classList.add('open');
+}
+$('alerts').addEventListener('click',e=>{const b=e.target.closest('[data-due]');if(b)openDue(b)});
+duePop.addEventListener('click',e=>{
+  const j=e.target.closest('[data-jump]');closeDue();
+  if(j){const t=tasks.find(x=>x.id===j.dataset.jump);if(t)jumpTo(t)}
 });
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&duePop.classList.contains('open'))closeDue()});
+addEventListener('resize',closeDue);
 // 時間がたって期限切れになったら、開いたままでも表示を変える
 setInterval(()=>{
   const sig=dueList('over').map(t=>t.id).join()+'|'+dueList('soon').map(t=>t.id).join();
@@ -672,15 +692,25 @@ function clearTrash(){
   toast(`破棄の${gone.length}件を消しました`,()=>{gone.forEach(x=>put(x));render()});
 }
 // タブの並べ替え：PCはドラッグ、スマホは長押ししてから動かす
+// 動かしている間は横方向だけついてくる（縦にずれて欠けて見えないように）
+let tabDragOn=false,tabX0=0;
+const ptX=e=>(e.touches&&e.touches[0]?e.touches[0].clientX:e.clientX);
+$('tabs').addEventListener('pointerdown',e=>{tabX0=e.clientX},{passive:true});
+$('tabs').addEventListener('touchstart',e=>{tabX0=ptX(e)},{passive:true});
+function tabFollow(e){if(!tabDragOn)return;const f=document.querySelector('.tabfly');if(f)f.style.setProperty('--dx',(ptX(e)-tabX0)+'px')}
+document.addEventListener('pointermove',tabFollow,{passive:true});
+document.addEventListener('touchmove',tabFollow,{passive:true});
+document.addEventListener('mousemove',tabFollow,{passive:true});
 function initTabSort(){
   Sortable.create($('tabs'),{
     draggable:'.tab',filter:'#tabAdd',animation:160,direction:'horizontal',
     delay:400,delayOnTouchOnly:true,touchStartThreshold:6,
+    forceFallback:true,fallbackOnBody:true,fallbackTolerance:4,fallbackClass:'tabfly',
     ghostClass:'tabghost',chosenClass:'tabchosen',
     onChoose:()=>{if(navigator.vibrate)navigator.vibrate(10)},
-    onStart:()=>{dragging=true;endEdit(true)},
+    onStart:()=>{dragging=true;tabDragOn=true;endEdit(true);closeDue()},
     onEnd:()=>{
-      dragging=false;lastDrag=Date.now();
+      dragging=false;tabDragOn=false;lastDrag=Date.now();
       if(!tabsReady()){render();return}
       const ids=[...$('tabs').querySelectorAll('[data-t]')].map(b=>b.dataset.t);
       const L=tabList();
