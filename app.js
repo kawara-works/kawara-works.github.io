@@ -833,6 +833,10 @@ function startSync(u){
 
 /* ---------- 起動 ---------- */
 render();initSort();
+// 見出しの「完」などの太字の文字を先に読み込んでおく（細い代わりの字で表示されるのを防ぐ）
+if(document.fonts&&document.fonts.load){const HEAD='やること待ち完了破棄仕事個人期限切れもうすぐ詳細別のタブへ';
+  ['900 17px','700 17px','700 14px','500 15px'].forEach(f=>document.fonts.load(f+' "Zen Maru Gothic"',HEAD).catch(()=>{}));
+  document.fonts.ready.then(()=>{}).catch(()=>{})}
 if(!configured){
   showGate('準備中です（Firebaseの設定がまだ入っていません）');$('loginBtn').disabled=true;
 }else{
