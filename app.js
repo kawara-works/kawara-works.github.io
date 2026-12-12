@@ -227,13 +227,106 @@ board.addEventListener('click',e=>{
   if(e.target.closest('[data-act=chk]')){
     if(inline&&inline.id===id)endEdit(true);
     const t=tasks.find(x=>x.id===id);if(!t)return;
-    if(t.lane==='todo'||t.lane==='wait')toast('完了にしました',moveTo(t,'done',true));
+    if(t.lane==='todo'||t.lane==='wait')completeTask(t);
     else toast('やることに戻しました',moveTo(t,'todo',true));
     return;
   }
   if(inline&&inline.id===id)return;
   startEdit(id,e.clientX,e.clientY);
 });
+
+/* ---------- 完了のごほうび：ハンコ → ぴょんと跳ねて完了へ、ぜんぶ終わったら紙吹雪 ---------- */
+const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+const allDoneIn=tabId=>tasks.length>0&&!tasks.some(x=>tabOf(x)===tabId&&(x.lane==='todo'||x.lane==='wait'));
+function stampSVG(){
+  // 花の形のふちどりに「済」
+  let d='';const N=12,R=27,B=34;
+  for(let i=0;i<=N;i++){
+    const a=i/N*Math.PI*2-Math.PI/2,x=40+R*Math.cos(a),y=40+R*Math.sin(a);
+    if(!i){d+=`M${x.toFixed(1)} ${y.toFixed(1)}`;continue}
+    const m=(i-.5)/N*Math.PI*2-Math.PI/2;
+    d+=`Q${(40+B*Math.cos(m)).toFixed(1)} ${(40+B*Math.sin(m)).toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`;
+  }
+  return `<svg viewBox="0 0 80 80" width="72" height="72"><path d="${d}Z" fill="rgba(255,251,249,.92)" stroke="#ec5a4f" stroke-width="3.2" stroke-linejoin="round"/><circle cx="40" cy="40" r="21" fill="none" stroke="#ec5a4f" stroke-width="1.6" stroke-dasharray="2.5 3"/><text x="40" y="49.5" text-anchor="middle" font-size="27" font-weight="900" fill="#ec5a4f" font-family="Zen Maru Gothic,Hiragino Maru Gothic ProN,sans-serif">済</text><path d="M60 15l1.6 3.4 3.6.5-2.6 2.5.6 3.6-3.2-1.7-3.2 1.7.6-3.6-2.6-2.5 3.6-.5z" fill="#ffc75f"/></svg>`;
+}
+function completeTask(t){
+  const card=cardEl(t.id),r0=card&&card.getBoundingClientRect();
+  const clone=card&&r0&&r0.width&&!calm()?card.cloneNode(true):null;
+  const undo=moveTo(t,'done',true);
+  const all=allDoneIn(tabOf(t));
+  toast(all?'ぜんぶ完了！おつかれさまでした':'完了にしました',undo);
+  if(clone)flyDone(clone,r0,t.id,all);else if(all)confetti();
+}
+function flyDone(clone,r0,id,all){
+  clone.classList.remove('editing','swiping','swanim','flash','due-over','due-soon');clone.removeAttribute('style');
+  const i=clone.querySelector('.chk i');if(i)i.innerHTML=svg('<path d="M6 12l4 4 8-8"/>',14);
+  const layer=document.createElement('div');layer.className='fly';
+  Object.assign(layer.style,{left:r0.left+'px',top:r0.top+'px',width:r0.width+'px',height:r0.height+'px'});
+  layer.appendChild(clone);
+  layer.insertAdjacentHTML('beforeend',`<div class="stamp">${stampSVG()}</div>`);
+  document.body.appendChild(layer);
+  const hide=()=>{const e=cardEl(id);if(e)e.style.visibility='hidden'};hide();
+  const st=layer.querySelector('.stamp');
+  // ハンコをポンと押す
+  st.animate([{transform:'rotate(-16deg) scale(2.4)',opacity:0},{transform:'rotate(-12deg) scale(.86)',opacity:1,offset:.62},{transform:'rotate(-12deg) scale(1)',opacity:1}],{duration:360,easing:'cubic-bezier(.3,1.5,.5,1)',fill:'forwards'});
+  clone.animate([{transform:'none'},{transform:'scale(.965)',offset:.55},{transform:'none'}],{duration:380});
+  if(navigator.vibrate)navigator.vibrate(10);
+  let chip=null,done=false;
+  const finish=()=>{
+    if(done)return;done=true;layer.remove();
+    const e=cardEl(id);if(e){e.style.visibility='';e.animate([{transform:'scale(.92)'},{transform:'scale(1.03)'},{transform:'none'}],{duration:280,easing:'ease-out'})}
+    if(chip)chip.animate([{transform:'scale(1)'},{transform:'scale(1.18)'},{transform:'scale(1)'}],{duration:320,easing:'ease-out'});
+    if(all)confetti();
+  };
+  setTimeout(()=>{
+    hide();
+    const nav=$('chips');let tr=null,toChip=false;
+    if(phone()&&getComputedStyle(nav).display!=='none'){chip=nav.querySelector('[data-go=done]');if(chip){tr=chip.getBoundingClientRect();toChip=true}}
+    if(!tr){const e=cardEl(id);if(e)tr=e.getBoundingClientRect()}
+    if(!tr||!tr.width){finish();return}
+    const dx=tr.left+tr.width/2-(r0.left+r0.width/2),dy=tr.top+tr.height/2-(r0.top+r0.height/2);
+    const sc=toChip?.16:Math.min(1.05,tr.width/r0.width);
+    // ぴょんと跳ねてから、完了のほうへすっと吸い込まれる
+    const a=layer.animate([
+      {transform:'translate(0,0) scale(1) rotate(0)',easing:'cubic-bezier(.2,.8,.4,1)'},
+      {transform:'translate(0,-16px) scale(1.05) rotate(-3deg)',offset:.3,easing:'cubic-bezier(.55,0,.8,.4)'},
+      {transform:`translate(${dx}px,${dy}px) scale(${sc}) rotate(4deg)`,opacity:toChip?.15:1}
+    ],{duration:640,fill:'forwards'});
+    a.onfinish=finish;setTimeout(finish,900);
+  },560);
+}
+// ぜんぶ完了したら、左右からクラッカーのように紙吹雪（ハートと星まじり）
+function confetti(){
+  if(calm())return;
+  const cv=document.createElement('canvas');cv.className='confetti';document.body.appendChild(cv);
+  const dpr=Math.min(2,devicePixelRatio||1),W=innerWidth,H=innerHeight;
+  cv.width=W*dpr;cv.height=H*dpr;const g=cv.getContext&&cv.getContext('2d');if(!g){cv.remove();return}
+  g.scale(dpr,dpr);
+  const C=['#ff8fab','#ffc75f','#7ed6a7','#7cc4ff','#c39bff','#ff9e7a','#ffe066'];
+  const P=[];
+  for(const side of [0,1])for(let i=0;i<70;i++){
+    const ang=-(Math.PI*(.22+Math.random()*.26)),sp=10+Math.random()*10; // 斜め上へ
+    P.push({x:side?W+10:-10,y:H*.8,vx:Math.cos(ang)*sp*(side?-1:1),vy:Math.sin(ang)*sp*1.25,r:4+Math.random()*5,c:C[i%C.length],
+      k:['c','r','h','s'][Math.floor(Math.random()*4)],a:Math.random()*6,va:(Math.random()-.5)*.3,w:Math.random()*6});
+  }
+  const shape=(p)=>{
+    g.fillStyle=p.c;g.beginPath();const r=p.r;
+    if(p.k==='c')g.arc(0,0,r*.7,0,7);
+    else if(p.k==='r')g.rect(-r,-r*.45,r*2,r*.9);
+    else if(p.k==='h'){g.moveTo(0,r*.9);g.bezierCurveTo(-r*1.6,-r*.2,-r*.6,-r*1.3,0,-r*.35);g.bezierCurveTo(r*.6,-r*1.3,r*1.6,-r*.2,0,r*.9)}
+    else{for(let j=0;j<10;j++){const rr=j%2?r*.45:r,aa=j*Math.PI/5-Math.PI/2;g.lineTo(Math.cos(aa)*rr,Math.sin(aa)*rr)}}
+    g.fill();
+  };
+  const t0=performance.now();
+  (function frame(now){
+    const t=now-t0;g.clearRect(0,0,W,H);
+    for(const p of P){
+      p.vy+=.32;p.vx*=.985;p.vy*=.985;p.x+=p.vx+Math.sin((t/300)+p.w)*.6;p.y+=p.vy;p.a+=p.va;
+      g.save();g.globalAlpha=t>2000?Math.max(0,1-(t-2000)/700):1;g.translate(p.x,p.y);g.rotate(p.a);g.scale(1,.6+.4*Math.abs(Math.cos(t/160+p.w)));shape(p);g.restore();
+    }
+    if(t<2700)requestAnimationFrame(frame);else cv.remove();
+  })(t0);
+}
 
 /* ---------- その場編集（リマインダーと同じ感覚） ---------- */
 // 編集中に丸ボタンや詳細ボタンを押しても、文字入力が先に閉じないようにする
@@ -536,8 +629,8 @@ $('ctx').addEventListener('click',e=>{
   const c=b.dataset.c;
   if(c==='info')openSheet(t);
   else if(c==='del')trashTask(t);
-  else if(c==='chk'){if(t.lane==='todo'||t.lane==='wait')toast('完了にしました',moveTo(t,'done',true));else toast('やることに戻しました',moveTo(t,'todo',true))}
-  else if(c==='lane'){const k=b.dataset.k;toast((LANES.find(l=>l.k===k)||{}).n+'へ移しました',moveTo(t,k,true))}
+  else if(c==='chk'){if(t.lane==='todo'||t.lane==='wait')completeTask(t);else toast('やることに戻しました',moveTo(t,'todo',true))}
+  else if(c==='lane'){const k=b.dataset.k;if(k==='done'&&(t.lane==='todo'||t.lane==='wait')){completeTask(t);return}toast((LANES.find(l=>l.k===k)||{}).n+'へ移しました',moveTo(t,k,true))}
   else if(c==='tab'){const prev={...t},save=tab;tab=b.dataset.k;const n={...t,tab:b.dataset.k,order:edgeOrder(t.lane,true)};tab=save;put(n);render();toast(`「${(tabById(b.dataset.k)||{}).name||''}」へ移しました`,()=>{put(prev);render()})}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('ctx').classList.contains('open'))closeCtx()});
@@ -577,20 +670,23 @@ function initSort(){
           const prev={...t},n={...t,lane:chip,order:edgeOrder(chip,true)};
           if(chip==='done')n.doneAt=Date.now();
           put(n);render();
-          toast((LANES.find(l=>l.k===chip)||{}).n+'へ移しました',()=>{put(prev);render()});
+          const all=chip==='done'&&(prev.lane==='todo'||prev.lane==='wait')&&allDoneIn(tabOf(n));
+          toast(all?'ぜんぶ完了！おつかれさまでした':(LANES.find(l=>l.k===chip)||{}).n+'へ移しました',()=>{put(prev);render()});
+          if(all)confetti();
         }else render(true);
         return;
       }
-      const lists=new Set([ev.from,ev.to]);
+      const lists=new Set([ev.from,ev.to]);let toDone=false;
       for(const l of lists){
         const k=l.dataset.lane;
         [...l.querySelectorAll('.card')].forEach((c,i)=>{
           const t=tasks.find(x=>x.id===c.dataset.id);if(!t)return;
           const o=(i+1)*1000;
-          if(t.lane!==k||t.order!==o){const n={...t,lane:k,order:o};if(k==='done'&&t.lane!=='done')n.doneAt=Date.now();put(n)}
+          if(t.lane!==k||t.order!==o){const n={...t,lane:k,order:o};if(k==='done'&&t.lane!=='done'){n.doneAt=Date.now();if(t.lane==='todo'||t.lane==='wait')toDone=true}put(n)}
         });
       }
       dragging=false;lastDrag=Date.now();render();
+      if(toDone&&allDoneIn(tab)){toast('ぜんぶ完了！おつかれさまでした');confetti()}
     }
   }));
 }
@@ -631,6 +727,7 @@ $('ok').onclick=()=>{
   if(nl!==t.lane||nb!==tabOf(t)){n.lane=nl;n.tab=nb;const save=tab;tab=nb;n.order=edgeOrder(nl,nl==='done'||(nl==='todo'&&(t.lane==='done'||t.lane==='trash')));tab=save;if(nl==='done')n.doneAt=Date.now()}
   const prev={...t};put(n);closeSheet();render();
   if(nl==='trash'&&t.lane!=='trash')toast('破棄しました',()=>{put(prev);render()});
+  if(nl==='done'&&(t.lane==='todo'||t.lane==='wait')&&allDoneIn(nb)){toast('ぜんぶ完了！おつかれさまでした',()=>{put(prev);render()});confetti()}
 };
 $('del').onclick=()=>{
   if(!editing)return;

@@ -134,6 +134,12 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .card.editing.due-over,.card.editing.due-soon{box-shadow:inset 5px 0 0 var(--c),0 0 0 2px var(--c),0 2px 8px rgba(60,40,20,.08)}
 @keyframes flash{0%,100%{outline-color:transparent}20%,60%{outline-color:var(--ink)}}
 .card.flash{outline:3px solid transparent;outline-offset:2px;animation:flash 1.4s ease 1}
+/* 完了のごほうび */
+.fly{position:fixed;z-index:11;pointer-events:none;transform-origin:center}
+.fly .card{height:100%;box-shadow:0 10px 26px rgba(60,40,20,.18)}
+.fly .chk i{background:var(--done);border-color:var(--done)}
+.fly .stamp{position:absolute;right:10px;top:50%;width:72px;height:72px;margin-top:-36px;opacity:0;filter:drop-shadow(0 2px 3px rgba(236,90,79,.25))}
+.confetti{position:fixed;inset:0;width:100vw;height:100vh;z-index:30;pointer-events:none}
 .add{display:flex;align-items:center;gap:8px;margin-top:8px;padding:4px 6px 4px 12px;border-radius:14px;border:2px dashed var(--line)}
 .add:focus-within{border-style:solid;border-color:var(--c);background:var(--card)}
 .add input{flex:1;border:0;background:none;font:inherit;font-size:16px;padding:9px 0;color:var(--ink);outline:none}
