@@ -38,12 +38,17 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 <style>
 .top{flex:none;background:var(--acc);color:#fff;padding:calc(env(safe-area-inset-top) + 14px) max(4vw,16px) 0;transition:background .25s}
 .bar{display:flex;align-items:center;gap:12px;max-width:1840px;margin:0 auto}
-.bar h1{margin:0;font-size:22px;font-weight:900;letter-spacing:.02em;flex:1}
+.bar h1{margin:0;font-size:22px;font-weight:900;letter-spacing:.02em;flex:1;white-space:nowrap}
 .ib{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;position:relative;background:rgba(255,255,255,.18)}
 .ib[aria-pressed=true]{background:#fff;color:var(--acc)}
 .ib small{position:absolute;top:2px;right:2px;font-size:11px;background:#fff;color:var(--acc);border-radius:9px;padding:0 5px;font-weight:700;line-height:16px}
 .ib[aria-pressed=true] small{background:var(--acc);color:#fff}
 .ib img{width:30px;height:30px;border-radius:50%;display:block}
+.alerts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.al{display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border-radius:16px;font-size:13px;font-weight:700;white-space:nowrap;min-height:34px}
+.al b{font-size:15px}
+.al.over{background:#fff;color:var(--warn)}
+.al.soon{background:#ffd966;color:#5c4100}
 #meBtn{border-radius:50%}
 .tabs{display:flex;gap:6px;max-width:1840px;margin:14px auto 0;overflow-x:auto;scrollbar-width:none;align-items:flex-end}
 .tabs::-webkit-scrollbar{display:none}
@@ -64,6 +69,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 <header class="top">
   <div class="bar">
     <h1>マイかんばん</h1>
+    <div class="alerts" id="alerts"></div>
     <button class="ib" id="meBtn" aria-label="アカウントとデータ">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
     </button>
@@ -120,8 +126,14 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .card:not(.editing) .tt:empty:has(+.nt){display:none}
 .card:not(.editing) .tt:empty+.nt{margin-top:0;color:var(--ink)}
 .due{display:inline-flex;gap:4px;align-items:center;margin-top:6px;font-size:13px;font-weight:700;padding:2px 9px;border-radius:9px;background:#f1eee9;color:var(--mute);white-space:nowrap}
-.due.today{background:var(--accsoft);color:var(--acc)}
+.due.soon{background:#fff1c7;color:#9a6400}
 .due.over{background:#fde4e4;color:var(--warn)}
+/* 期限切れ＝赤、期限が近い＝黄の帯をカードの左に */
+.card.due-over{box-shadow:inset 5px 0 0 var(--warn),0 1px 0 var(--line),0 2px 8px rgba(60,40,20,.05);background:#fff8f8}
+.card.due-soon{box-shadow:inset 5px 0 0 #f2b630,0 1px 0 var(--line),0 2px 8px rgba(60,40,20,.05)}
+.card.editing.due-over,.card.editing.due-soon{box-shadow:inset 5px 0 0 var(--c),0 0 0 2px var(--c),0 2px 8px rgba(60,40,20,.08)}
+@keyframes flash{0%,100%{outline-color:transparent}20%,60%{outline-color:var(--ink)}}
+.card.flash{outline:3px solid transparent;outline-offset:2px;animation:flash 1.4s ease 1}
 .add{display:flex;align-items:center;gap:8px;margin-top:8px;padding:4px 6px 4px 12px;border-radius:14px;border:2px dashed var(--line)}
 .add:focus-within{border-style:solid;border-color:var(--c);background:var(--card)}
 .add input{flex:1;border:0;background:none;font:inherit;font-size:16px;padding:9px 0;color:var(--ink);outline:none}
@@ -135,6 +147,8 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
   body .toast{bottom:calc(env(safe-area-inset-bottom) + 92px);transform:translate(-50%,220px)}
   body .toast.show{transform:translate(-50%,0)}
   .addtop{display:none}
+  .al span{display:none}
+  .al{padding:5px 10px}
   .list{position:relative}
   .list.swl{overflow-x:clip}
   .card{touch-action:pan-y;position:relative}

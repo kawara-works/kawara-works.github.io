@@ -79,6 +79,7 @@ function removeTab(id){
 }
 
 /* ---------- 期限表示 ---------- */
+const SOON_DAYS=2; // 何日先までを「期限が近い」にするか（今日＋2日＝明後日まで）
 function dueInfo(t){
   if(!t.date)return null;
   const [y,m,d]=t.date.split('-').map(Number);const dt=new Date(y,m-1,d);
@@ -89,7 +90,8 @@ function dueInfo(t){
   let cls='';
   const now=new Date();
   const end=t.time?new Date(y,m-1,d,...t.time.split(':').map(Number)):new Date(y,m-1,d,23,59);
-  if(end<now)cls='over';else if(t.date===today)cls='today';
+  // 期限切れ＝赤、期限が近い（今日・明日・明後日）＝黄
+  if(end<now)cls='over';else if(t.date<=ymd(new Date(now.getFullYear(),now.getMonth(),now.getDate()+SOON_DAYS)))cls='soon';
   return {label,cls};
 }
 
@@ -108,7 +110,8 @@ function laneTasks(k){
 function cardHTML(t,i,k){
   const du=dueInfo(t);
   const chk=`<button class="chk" data-act="chk" aria-label="${k==='done'||k==='trash'?'やることに戻す':'完了にする'}"><i>${k==='done'?svg('<path d="M6 12l4 4 8-8"/>',14):''}</i></button>`;
-  return `<div class="card ${k}" data-id="${esc(t.id)}">${chk}<div class="body">
+  const mark=du&&(k==='todo'||k==='wait')&&du.cls?' due-'+du.cls:'';
+  return `<div class="card ${k}${mark}" data-id="${esc(t.id)}">${chk}<div class="body">
     <div class="tt" data-ph="${k==='wait'?'待ち':'やること'}">${esc(t.title)}</div>
     ${t.note&&t.note.trim()?`<div class="nt">${esc(t.note.replace(/\s+$/,''))}</div>`:''}
     ${du&&k!=='done'&&k!=='trash'?`<span class="due ${du.cls}">${svg('<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',13)}${esc(du.label)}</span>`:''}
@@ -119,6 +122,7 @@ function render(force){
   swOpen=null;
   pending=false;
   renderTabs();
+  renderAlerts();
   for(const l of LANES){
     const a=laneTasks(l.k);
     const el=board.querySelector(`.list[data-lane=${l.k}]`);
@@ -142,6 +146,43 @@ function renderTabs(){
     +`<button class="tabadd" id="tabAdd" aria-label="タブを追加" title="タブを追加">${svg('<path d="M12 5v14M5 12h14"/>',18)}</button>`;
   box.scrollLeft=sl;
 }
+/* ---------- 期限を画面で目立たせる（通知は使わない） ---------- */
+function dueList(cls){
+  return tasks.filter(t=>(t.lane==='todo'||t.lane==='wait')&&(dueInfo(t)||{}).cls===cls)
+    .sort((a,b)=>(a.date+(a.time||'99')).localeCompare(b.date+(b.time||'99')));
+}
+let dueSig='',dueIdx={over:-1,soon:-1};
+function renderAlerts(){
+  const o=dueList('over'),n=dueList('soon');
+  dueSig=o.map(t=>t.id).join()+'|'+n.map(t=>t.id).join();
+  $('alerts').innerHTML=(o.length?`<button class="al over" data-due="over" title="期限切れのタスクへ" aria-label="期限切れ ${o.length}件">${svg('<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.4v.1"/>',15)}<span>期限切れ</span><b>${o.length}</b></button>`:'')
+    +(n.length?`<button class="al soon" data-due="soon" title="期限が近いタスクへ" aria-label="期限が近い ${n.length}件">${svg('<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',15)}<span>もうすぐ</span><b>${n.length}</b></button>`:'');
+  document.title=(o.length?`(${o.length}) `:'')+'マイかんばん';
+}
+// 押すたびに次のカードへ（ほかのタブにあればタブも切り替える）
+$('alerts').addEventListener('click',e=>{
+  const b=e.target.closest('[data-due]');if(!b)return;
+  const k=b.dataset.due,list=dueList(k);if(!list.length)return;
+  endEdit(true);
+  dueIdx[k]=(dueIdx[k]+1)%list.length;
+  const t=list[dueIdx[k]];
+  if(tabOf(t)!==tab){tab=tabOf(t);render()}
+  const card=cardEl(t.id);if(!card)return;
+  if(phone()){const l=$('lane-'+t.lane);board.scrollTo({left:l.offsetLeft-(board.clientWidth-l.offsetWidth)/2,behavior:'smooth'})}
+  setTimeout(()=>{
+    const r=card.getBoundingClientRect();
+    scrollBy({top:r.top-innerHeight/2+r.height/2,behavior:'smooth'});
+    if(!phone()&&(r.left<board.getBoundingClientRect().left||r.right>innerWidth))card.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'});
+    card.classList.remove('flash');void card.offsetWidth;card.classList.add('flash');
+  },phone()?260:0);
+});
+// 時間がたって期限切れになったら、開いたままでも表示を変える
+setInterval(()=>{
+  const sig=dueList('over').map(t=>t.id).join()+'|'+dueList('soon').map(t=>t.id).join();
+  if(sig!==dueSig)render();
+},60000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')render()});
+
 function syncChip(){
   const lanes=[...board.querySelectorAll('.lane:not([hidden])')];
   const mid=board.scrollLeft+board.clientWidth/2;
