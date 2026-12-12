@@ -10,7 +10,6 @@ const LANES=[
   {k:'wait',n:'待ち',c:'var(--wait)',i:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>'},
   {k:'done',n:'完了',c:'var(--done)',i:'<circle cx="12" cy="12" r="8"/><path d="M8 12l3 3 5-6"/>'},
   {k:'trash',n:'破棄',c:'var(--trash)',i:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'}];
-const TAB_COLOR={work:'#3f7fd9',me:'#ff7a59'};
 const W='日月火水木金土';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -20,7 +19,7 @@ const svg=(p,s=20)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="n
 
 let tasks=[],tab='work',showTrash=true,dragging=false,pending=false,col=null,user=null,editing=null,undoFn=null,tTimer,unsub=null;
 let inline=null,draft=null,lastDrag=0; // その場編集中のタスクと、まだ保存していない新しいタスク
-// 起動時は仕事タブ。破棄レーンは常に表示
+// 起動時はいちばん左のタブ。破棄レーンは常に表示
 let dropChip=null,swipe=null; // swipe：スマホで左スワイプ中のカード
 let _dc=null; // スマホでドラッグ中に指が乗っているレーン名
 
@@ -49,6 +48,36 @@ function remove(id){
 }
 function setStatus(s){$('status').textContent=s}
 
+/* ---------- タブ（好きな名前で増やせる。プロジェクトごとのボード） ---------- */
+const PALETTE=['#3f7fd9','#ff7a59','#4fae7f','#9b6bd6','#e0569b','#1f9aa8','#d9932b','#6b7280'];
+const DEFAULT_TABS=[{id:'work',name:'仕事',color:'#3f7fd9',order:1000},{id:'me',name:'個人',color:'#ff7a59',order:2000}];
+let tabsStored=[],tabCol=null,tabsSynced=false;
+const okColor=c=>/^#[0-9a-f]{6}$/i.test(c||'')?c:PALETTE[0];
+const tabList=()=>(tabsStored.length?tabsStored:DEFAULT_TABS).slice().sort((a,b)=>(a.order??0)-(b.order??0));
+const tabById=id=>tabList().find(x=>x.id===id);
+const tabOf=t=>{const id=t.tab||'me';return tabById(id)?id:tabList()[0].id};
+function soft(hex){const n=parseInt(okColor(hex).slice(1),16),m=c=>Math.round(c+(255-c)*.84);return `rgb(${m(n>>16)},${m(n>>8&255)},${m(n&255)})`}
+const TK=uid=>'kb_tabs_'+uid;
+function saveTabCache(){if(user)try{localStorage.setItem(TK(user.uid),JSON.stringify(tabsStored))}catch(e){}}
+// はじめて触るときは、最初の「仕事」「個人」も保存してから変える
+function materialize(){
+  if(tabsStored.length)return;
+  tabsStored=DEFAULT_TABS.map(x=>({...x}));
+  if(tabCol)tabsStored.forEach(x=>setDoc(doc(tabCol,x.id),clean(x)).catch(()=>{}));
+}
+function tabsReady(){if(!tabsStored.length&&tabCol&&!tabsSynced){toast('同期中です。少し待ってからもう一度どうぞ');return false}return true}
+function putTab(t){
+  materialize();
+  const i=tabsStored.findIndex(x=>x.id===t.id);i<0?tabsStored.push(t):tabsStored[i]=t;
+  saveTabCache();
+  if(tabCol)setDoc(doc(tabCol,t.id),clean(t)).catch(()=>setStatus('保存に失敗しました。ログインし直してみてください'));
+}
+function removeTab(id){
+  materialize();
+  tabsStored=tabsStored.filter(x=>x.id!==id);saveTabCache();
+  if(tabCol)deleteDoc(doc(tabCol,id)).catch(()=>{});
+}
+
 /* ---------- 期限表示 ---------- */
 function dueInfo(t){
   if(!t.date)return null;
@@ -73,7 +102,7 @@ board.innerHTML=LANES.map(l=>`<section class="lane" id="lane-${l.k}" style="--c:
 
 const allTasks=()=>draft?tasks.concat(draft):tasks;
 function laneTasks(k){
-  const a=allTasks().filter(t=>(t.tab||'me')===tab&&t.lane===k);
+  const a=allTasks().filter(t=>tabOf(t)===tab&&t.lane===k);
   return a.sort((x,y)=>(x.order??0)-(y.order??0));
 }
 function cardHTML(t,i,k){
@@ -81,7 +110,7 @@ function cardHTML(t,i,k){
   const chk=`<button class="chk" data-act="chk" aria-label="${k==='done'||k==='trash'?'やることに戻す':'完了にする'}"><i>${k==='done'?svg('<path d="M6 12l4 4 8-8"/>',14):''}</i></button>`;
   return `<div class="card ${k}" data-id="${esc(t.id)}">${chk}<div class="body">
     <div class="tt" data-ph="${k==='wait'?'待ち':'やること'}">${esc(t.title)}</div>
-    ${t.note?`<div class="nt">${esc(t.note.split('\n')[0])}</div>`:''}
+    ${t.note&&t.note.trim()?`<div class="nt">${esc(t.note.replace(/\s+$/,''))}</div>`:''}
     ${du&&k!=='done'&&k!=='trash'?`<span class="due ${du.cls}">${svg('<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',13)}${esc(du.label)}</span>`:''}
   </div><button class="info" data-act="info" aria-label="詳細" tabindex="-1">${svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.1"/>',20)}</button></div>`;
 }
@@ -89,9 +118,7 @@ function render(force){
   if(dragging||(swipe&&swipe.on)||(inline&&!force)){pending=true;return}
   swOpen=null;
   pending=false;
-  document.body.dataset.tab=tab;
-  document.querySelector('meta[name=theme-color]').content=TAB_COLOR[tab];
-  document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
+  renderTabs();
   for(const l of LANES){
     const a=laneTasks(l.k);
     const el=board.querySelector(`.list[data-lane=${l.k}]`);
@@ -103,6 +130,17 @@ function render(force){
   board.classList.toggle('tr',showTrash);
   $('chips').innerHTML=LANES.filter(l=>l.k!=='trash'||showTrash).map(l=>`<button data-go="${l.k}" style="--c:${l.c};color:${l.c}">${l.n}<span style="color:var(--mute)">${laneTasks(l.k).length}</span></button>`).join('');
   syncChip();
+}
+const ICON_PEN='<path d="M4 20h4L19 9l-4-4L4 16z"/>';
+function renderTabs(){
+  const L=tabList();if(!tabById(tab))tab=L[0].id;
+  const cur=tabById(tab),c=okColor(cur.color);
+  document.body.style.setProperty('--acc',c);document.body.style.setProperty('--accsoft',soft(c));
+  document.querySelector('meta[name=theme-color]').content=c;
+  const box=$('tabs'),sl=box.scrollLeft;
+  box.innerHTML=L.map(x=>`<button class="tab" role="tab" data-t="${esc(x.id)}" aria-selected="${x.id===tab}" style="--tc:${okColor(x.color)}"><i></i><span>${esc(x.name)}</span>${x.id===tab?`<em aria-label="タブを編集">${svg(ICON_PEN,13)}</em>`:''}</button>`).join('')
+    +`<button class="tabadd" id="tabAdd" aria-label="タブを追加" title="タブを追加">${svg('<path d="M12 5v14M5 12h14"/>',18)}</button>`;
+  box.scrollLeft=sl;
 }
 function syncChip(){
   const lanes=[...board.querySelectorAll('.lane:not([hidden])')];
@@ -196,7 +234,8 @@ function endEdit(save){
     if(save&&text){saved={...d,title:text};put(saved)}
   }else{
     const t=tasks.find(x=>x.id===id);
-    if(t&&save&&text&&text!==t.title){saved={...t,title:text};put(saved)}
+    const keepEmpty=!text&&t&&hasBody(t); // メモや期限があるタスクは、タイトルが空でも残す
+    if(t&&save&&(text||keepEmpty)&&text!==t.title){saved={...t,title:text};put(saved)}
     else if(tt)tt.textContent=orig;
     if(!saved)saved=t;
   }
@@ -209,24 +248,27 @@ function onEditKey(e){
   if(e.key==='Enter'){
     e.preventDefault();
     const tt=e.currentTarget;
-    if(!tt.textContent.trim()){endEdit(false);return} // 空のまま改行したら終わり
+    if(!tt.textContent.trim()){const t=tasks.find(x=>x.id===id);endEdit(!!(t&&hasBody(t)));return} // 空のまま改行したら終わり
     const t=endEdit(true);if(!t)return;
     newBelow(t);
   }else if(e.key==='Escape'){
     e.preventDefault();e.stopPropagation();endEdit(false);
   }else if(e.key==='Backspace'&&!e.currentTarget.textContent){
     e.preventDefault();
+    const cur=tasks.find(x=>x.id===id);
+    if(cur&&hasBody(cur))return; // メモがあるタスクは、タイトルを消しても消さない
     const a=laneTasks(laneOf(id)),i=a.findIndex(x=>x.id===id),prev=a[i-1];
     if(draft&&draft.id===id){endEdit(false)}
     else{const t=tasks.find(x=>x.id===id);inline=null;if(t){if(t.lane==='trash'){const p={...t};remove(id);toast('削除しました',()=>{put(p);render()})}else toast('破棄しました',moveTo(t,'trash',true))}render(true)}
     if(prev)startEdit(prev.id);
   }
 }
+const hasBody=t=>!!((t.note&&t.note.trim())||t.date);
 const laneOf=id=>(allTasks().find(x=>x.id===id)||{}).lane;
 function newBelow(t){
   const a=laneTasks(t.lane),i=a.findIndex(x=>x.id===t.id),next=a[i+1];
   const order=next?(t.order+next.order)/2:t.order+1000;
-  draft={id:uid(),tab:t.tab||tab,lane:t.lane,title:'',note:'',date:'',time:'',order,created:Date.now()};
+  draft={id:uid(),tab:tabOf(t),lane:t.lane,title:'',note:'',date:'',time:'',order,created:Date.now()};
   render(true);
   startEdit(draft.id);
 }
@@ -249,10 +291,76 @@ document.addEventListener('keydown',e=>{
   if(e.key!=='n'&&e.key!=='N')return;
   if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing||inline)return;
   const a=document.activeElement;if(a&&(a.isContentEditable||/INPUT|TEXTAREA|SELECT/.test(a.tagName)))return;
-  if($('veil').classList.contains('open')||$('meVeil').classList.contains('open')||!$('gate').hidden)return;
+  if($('veil').classList.contains('open')||$('meVeil').classList.contains('open')||$('tabVeil').classList.contains('open')||!$('gate').hidden)return;
   e.preventDefault();newTop('todo');
 });
-document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{endEdit(true);tab=b.dataset.t;render();board.scrollTo({left:0})});
+$('tabs').addEventListener('click',e=>{
+  if(e.target.closest('#tabAdd')){endEdit(true);openTabSheet(null);return}
+  const b=e.target.closest('[data-t]');if(!b)return;
+  endEdit(true);
+  if(b.dataset.t===tab){openTabSheet(tab);return} // 選んでいるタブをもう一度押すと編集
+  tab=b.dataset.t;render();board.scrollTo({left:0});
+  const nb=$('tabs').querySelector('[aria-selected=true]');if(nb)nb.scrollIntoView({block:'nearest',inline:'nearest'});
+});
+$('tabs').addEventListener('contextmenu',e=>{const b=e.target.closest('[data-t]');if(!b)return;e.preventDefault();endEdit(true);openTabSheet(b.dataset.t)});
+
+/* タブの追加・名前・色・並び・削除 */
+let tabEd=null;
+function openTabSheet(id){
+  if(!tabsReady())return;
+  const t=id?tabById(id):null;
+  const used=tabList().map(x=>x.color);
+  tabEd={id,color:t?okColor(t.color):(PALETTE.find(c=>!used.includes(c))||PALETTE[0])};
+  $('tabHead').textContent=t?'タブを編集':'新しいタブ';
+  $('tabOk').textContent=t?'完了':'追加';
+  $('tabName').value=t?t.name:'';
+  drawSwatches();
+  $('tabMoveGrp').hidden=!t;
+  const n=t?tasks.filter(x=>tabOf(x)===id).length:0;
+  $('tabDel').hidden=!t||tabList().length<2;
+  $('tabDel').dataset.arm='';$('tabDel').textContent='このタブを削除';$('tabDel').dataset.n=n;
+  $('tabVeil').classList.add('open');
+  if(!t)setTimeout(()=>$('tabName').focus(),60);
+}
+function drawSwatches(){
+  $('tabColors').innerHTML=PALETTE.map(c=>`<button type="button" data-col="${c}" style="--c:${c}" class="${c===tabEd.color?'on':''}" aria-label="色"></button>`).join('');
+}
+$('tabColors').onclick=e=>{const b=e.target.closest('[data-col]');if(!b||!tabEd)return;tabEd.color=b.dataset.col;drawSwatches()};
+function closeTabSheet(){$('tabVeil').classList.remove('open');tabEd=null}
+$('tabCancel').onclick=closeTabSheet;
+$('tabVeil').addEventListener('click',e=>{if(e.target.id==='tabVeil')closeTabSheet()});
+$('tabName').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();$('tabOk').click()}});
+$('tabOk').onclick=()=>{
+  if(!tabEd)return;
+  const name=$('tabName').value.replace(/\s+/g,' ').trim().slice(0,30);
+  if(!name){$('tabName').focus();return}
+  if(tabEd.id){const t=tabById(tabEd.id);if(t)putTab({...t,name,color:tabEd.color})}
+  else{
+    const L=tabList(),id='g'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+    putTab({id,name,color:tabEd.color,order:(L.length?L[L.length-1].order:0)+1000});
+    tab=id;board.scrollTo({left:0});
+  }
+  closeTabSheet();render();
+  const nb=$('tabs').querySelector('[aria-selected=true]');if(nb)nb.scrollIntoView({block:'nearest',inline:'nearest'});
+};
+function moveTab(dir){
+  if(!tabEd||!tabEd.id)return;
+  const L=tabList(),i=L.findIndex(x=>x.id===tabEd.id),j=i+dir;if(i<0||j<0||j>=L.length)return;
+  const a=L[i],b=L[j];
+  if(a.order===b.order){L.forEach((x,k)=>putTab({...x,order:(k+1)*1000}));return moveTab(dir)}
+  putTab({...a,order:b.order});putTab({...b,order:a.order});render();
+}
+$('tabLeft').onclick=()=>moveTab(-1);$('tabRight').onclick=()=>moveTab(1);
+$('tabDel').onclick=()=>{
+  if(!tabEd||!tabEd.id)return;
+  const del=$('tabDel'),n=+del.dataset.n||0;
+  if(!del.dataset.arm){del.dataset.arm='1';del.textContent=n?`もう一度押すと削除（中のタスク${n}件も消えます）`:'もう一度押すと削除します';return}
+  const t=tabById(tabEd.id);if(!t)return;
+  const gone=tasks.filter(x=>tabOf(x)===t.id).map(x=>({...x}));
+  gone.forEach(x=>remove(x.id));removeTab(t.id);
+  closeTabSheet();tab=tabList()[0].id;render();board.scrollTo({left:0});
+  toast(`「${t.name}」を削除しました`,()=>{putTab(t);gone.forEach(x=>put(x));tab=t.id;render()});
+};
 
 /* ---------- カードの操作：スワイプ・長押し・右クリック ---------- */
 const phone=()=>innerWidth<=760;
@@ -354,12 +462,12 @@ function openCtx(card,px,py){
   const r=card.getBoundingClientRect(),ctx=$('ctx'),m=$('ctxm');
   const done=t.lane==='done'||t.lane==='trash';
   const moves=LANES.filter(l=>l.k!==t.lane);
-  const other=(t.tab||'me')==='work'?{k:'me',n:'個人'}:{k:'work',n:'仕事'};
+  const others=tabList().filter(x=>x.id!==tabOf(t));
   m.innerHTML=`<div class="ctxtop"><button data-c="info">${svg(ICON_INFO,22)}詳細</button><button data-c="del" class="red">${svg(ICON_DEL,22)}${t.lane==='trash'?'完全に削除':'削除'}</button></div>
     <button class="ctxrow" data-c="chk">${svg(done?'<path d="M9 14l-4-4 4-4"/><path d="M5 10h9a5 5 0 0 1 0 10h-1"/>':'<circle cx="12" cy="12" r="8"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>',20)}${done?'やることに戻す':'完了にする'}</button>
     <div class="ctxlbl">移動</div>
     <div class="ctxlanes">${moves.map(l=>`<button data-c="lane" data-k="${l.k}" style="--c:${l.c}">${l.n}</button>`).join('')}</div>
-    <button class="ctxrow" data-c="tab" data-k="${other.k}">${svg('<path d="M7 7h11l-3-3M17 17H6l3 3"/>',20)}${other.n}タブへ移す</button>`;
+    ${others.length?`<div class="ctxlbl">別のタブへ</div><div class="ctxlanes wrap">${others.map(x=>`<button data-c="tab" data-k="${esc(x.id)}" style="--c:${okColor(x.color)}">${esc(x.name)}</button>`).join('')}</div>`:''}`;
   m.dataset.id=t.id;
   // カードの写しを浮かせて、その下（入らなければ上）にメニュー
   const ghost=$('ctxcard');
@@ -384,7 +492,7 @@ $('ctx').addEventListener('click',e=>{
   else if(c==='del')trashTask(t);
   else if(c==='chk'){if(t.lane==='todo'||t.lane==='wait')toast('完了にしました',moveTo(t,'done',true));else toast('やることに戻しました',moveTo(t,'todo',true))}
   else if(c==='lane'){const k=b.dataset.k;toast((LANES.find(l=>l.k===k)||{}).n+'へ移しました',moveTo(t,k,true))}
-  else if(c==='tab'){const prev={...t},save=tab;tab=b.dataset.k;const n={...t,tab:b.dataset.k,order:edgeOrder(t.lane,true)};tab=save;put(n);render();toast((b.dataset.k==='work'?'仕事':'個人')+'へ移しました',()=>{put(prev);render()})}
+  else if(c==='tab'){const prev={...t},save=tab;tab=b.dataset.k;const n={...t,tab:b.dataset.k,order:edgeOrder(t.lane,true)};tab=save;put(n);render();toast(`「${(tabById(b.dataset.k)||{}).name||''}」へ移しました`,()=>{put(prev);render()})}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('ctx').classList.contains('open'))closeCtx()});
 ['touchstart','mousedown'].forEach(t=>$('ctx').addEventListener(t,()=>{ctxReady=true},{passive:true}));
@@ -454,7 +562,7 @@ swD.onchange=()=>{if(swD.checked&&!$('fD').value)$('fD').value=ymd(new Date());i
 swT.onchange=()=>{if(swT.checked){if(!swD.checked){swD.checked=true;if(!$('fD').value)$('fD').value=ymd(new Date())}if(!$('fTm').value)$('fTm').value=nextHour()}syncSw()};
 $('fD').oninput=syncSw;$('fTm').oninput=syncSw;
 function seg(id,items,cur){
-  $(id).innerHTML=items.map(x=>`<button type="button" data-v="${x.k}" class="${x.k===cur?'on':''}" style="--c:${x.c||'var(--acc)'}">${x.n}</button>`).join('');
+  $(id).innerHTML=items.map(x=>`<button type="button" data-v="${esc(x.k)}" class="${x.k===cur?'on':''}" style="--c:${x.c||'var(--acc)'}">${x.n}</button>`).join('');
   $(id).onclick=e=>{const b=e.target.closest('button');if(!b)return;$(id).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))};
 }
 const segVal=id=>$(id).querySelector('.on')?.dataset.v;
@@ -462,19 +570,19 @@ function openSheet(t){
   editing=t;$('fT').value=t.title||'';$('fN').value=t.note||'';
   $('fD').value=t.date||'';$('fTm').value=t.time||'';swD.checked=!!t.date;swT.checked=!!t.time;syncSw();
   seg('segL',LANES,t.lane);
-  seg('segB',[{k:'work',n:'仕事',c:'#3f7fd9'},{k:'me',n:'個人',c:'#ff7a59'}],t.tab||'me');
+  seg('segB',tabList().map(x=>({k:x.id,n:esc(x.name),c:okColor(x.color)})),tabOf(t));
   $('del').textContent=t.lane==='trash'?'完全に削除':'破棄する';$('del').dataset.arm='';
   $('veil').classList.add('open');
 }
 function closeSheet(){$('veil').classList.remove('open');editing=null}
 $('cancel').onclick=closeSheet;
 $('veil').addEventListener('click',e=>{if(e.target.id==='veil')closeSheet()});
-document.addEventListener('keydown',e=>{if(e.key!=='Escape'||inline)return;if(editing)closeSheet();closeMe()});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape'||inline)return;if(editing)closeSheet();closeMe();closeTabSheet()});
 $('ok').onclick=()=>{
   if(!editing)return;const t=editing;
-  const n={...t,title:$('fT').value.trim()||t.title,note:$('fN').value,date:swD.checked?$('fD').value:'',time:swT.checked&&swD.checked?$('fTm').value:''};
+  const n={...t,title:$('fT').value.trim()||($('fN').value.trim()||t.date?'':t.title),note:$('fN').value,date:swD.checked?$('fD').value:'',time:swT.checked&&swD.checked?$('fTm').value:''};
   const nl=segVal('segL'),nb=segVal('segB');
-  if(nl!==t.lane||nb!==(t.tab||'me')){n.lane=nl;n.tab=nb;const save=tab;tab=nb;n.order=edgeOrder(nl,nl==='done'||(nl==='todo'&&(t.lane==='done'||t.lane==='trash')));tab=save;if(nl==='done')n.doneAt=Date.now()}
+  if(nl!==t.lane||nb!==tabOf(t)){n.lane=nl;n.tab=nb;const save=tab;tab=nb;n.order=edgeOrder(nl,nl==='done'||(nl==='todo'&&(t.lane==='done'||t.lane==='trash')));tab=save;if(nl==='done')n.doneAt=Date.now()}
   const prev={...t};put(n);closeSheet();render();
   if(nl==='trash'&&t.lane!=='trash')toast('破棄しました',()=>{put(prev);render()});
 };
@@ -498,7 +606,7 @@ $('meVeil').addEventListener('click',e=>{if(e.target.id==='meVeil')closeMe()});
 $('logoutBtn').onclick=async()=>{closeMe();if(auth)await signOut(auth)};
 
 $('exportBtn').onclick=()=>{
-  const data={app:'mykanban',version:1,exportedAt:new Date().toISOString(),tasks};
+  const data={app:'mykanban',version:2,exportedAt:new Date().toISOString(),tabs:tabList(),tasks};
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`mykanban-${ymd(new Date())}.json`;
   document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
@@ -510,7 +618,7 @@ function normalize(raw){
   let list=Array.isArray(raw)?raw:(raw&&(raw.tasks||raw.docs))||[];
   return list.map(x=>x&&typeof x==='object'?(x.data&&typeof x.data==='object'?{id:x.id,...x.data}:x):null).filter(Boolean).map((x,i)=>({
     id:String(x.id||uid()).replace(/\//g,'_'),
-    tab:x.tab==='work'?'work':'me',
+    tab:typeof x.tab==='string'&&x.tab?x.tab.replace(/\//g,'_').slice(0,64):'me',
     lane:LANE_KEYS.includes(x.lane)?x.lane:'todo',
     title:String(x.title??''),note:String(x.note??''),
     date:/^\d{4}-\d{2}-\d{2}$/.test(x.date||'')?x.date:'',
@@ -522,10 +630,13 @@ function normalize(raw){
 }
 $('importFile').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
-  let list;
-  try{list=normalize(JSON.parse(await f.text()))}catch(err){toast('このファイルは読み込めませんでした');return}
+  let list,raw;
+  try{raw=JSON.parse(await f.text());list=normalize(raw)}catch(err){toast('このファイルは読み込めませんでした');return}
+  const tl=Array.isArray(raw&&raw.tabs)?raw.tabs.filter(x=>x&&typeof x.id==='string'&&x.id&&typeof x.name==='string').map((x,i)=>({id:x.id.replace(/\//g,'_').slice(0,64),name:x.name.slice(0,30)||'タブ',color:okColor(x.color),order:Number.isFinite(+x.order)?+x.order:(i+1)*1000})):[];
+  if(tl.length&&!tabsReady())return;
   if(!list.length){toast('タスクが見つかりませんでした');return}
   if(!confirm(`${list.length}件のタスクを読み込みます。同じタスクがあれば上書きします。`))return;
+  tl.forEach(putTab);
   for(const t of list){const i=tasks.findIndex(x=>x.id===t.id);i<0?tasks.push(t):tasks[i]=t}
   saveCache();render();closeMe();
   if(col){
@@ -554,13 +665,21 @@ $('loginBtn').onclick=async()=>{
 
 function startSync(u){
   if(unsub){unsub();unsub=null}
-  user=u;col=collection(db,'users',u.uid,'tasks');
+  user=u;col=collection(db,'users',u.uid,'tasks');tabCol=collection(db,'users',u.uid,'tabs');tabsSynced=false;
   try{tasks=JSON.parse(localStorage.getItem(CK(u.uid))||'[]')}catch(e){tasks=[]}
+  try{tabsStored=JSON.parse(localStorage.getItem(TK(u.uid))||'[]')}catch(e){tabsStored=[]}
   render();
+  const unTabs=onSnapshot(tabCol,{includeMetadataChanges:true},snap=>{
+    if(!snap.metadata.fromCache)tabsSynced=true;
+    if(snap.metadata.hasPendingWrites&&!snap.docs.length)return;
+    tabsStored=snap.docs.map(d=>({id:d.id,...d.data()}));
+    saveTabCache();render();
+  },()=>{});
   unsub=onSnapshot(col,snap=>{
     tasks=snap.docs.map(d=>({id:d.id,...d.data()}));
     saveCache();setStatus('');render();
   },err=>setStatus('同期に失敗しました（'+(err.code||'エラー')+'）'));
+  const unTasks=unsub;unsub=()=>{unTasks();unTabs()};
   if(u.photoURL)$('meBtn').innerHTML=`<img src="${esc(u.photoURL)}" alt="" referrerpolicy="no-referrer">`;
 }
 
@@ -572,7 +691,7 @@ if(!configured){
   getRedirectResult(auth).catch(err=>showGate('ログインできませんでした（'+(err.code||'エラー')+'）'));
   onAuthStateChanged(auth,u=>{
     if(u){$('gate').hidden=true;startSync(u)}
-    else{if(unsub){unsub();unsub=null}user=null;col=null;tasks=[];render();showGate($('gateMsg').textContent)}
+    else{if(unsub){unsub();unsub=null}user=null;col=null;tabCol=null;tabsStored=[];tabsSynced=false;tasks=[];render();showGate($('gateMsg').textContent)}
   });
 }
 
@@ -580,7 +699,7 @@ if(!configured){
 // 新しい版を公開したら、開いたとき（戻ってきたとき）に自動で切り替える
 if('serviceWorker' in navigator){
   const hadSW=!!navigator.serviceWorker.controller;let reloadWanted=false;
-  const tryReload=()=>{if(reloadWanted&&!inline&&!dragging&&!$('veil').classList.contains('open')){reloadWanted=false;location.reload()}};
+  const tryReload=()=>{if(reloadWanted&&!inline&&!dragging&&!$('veil').classList.contains('open')&&!$('tabVeil').classList.contains('open')){reloadWanted=false;location.reload()}};
   navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadSW){reloadWanted=true;tryReload()}});
   addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(reg=>{
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){reg.update().catch(()=>{});tryReload()}});

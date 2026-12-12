@@ -18,10 +18,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
 <style>
 /* VOICE: やさしく、迷わない。言葉は最小、形と色で伝える
-   IDEA: 冷蔵庫に貼る色付きの付箋ボード。タブは色の違う2枚のボード
-   COLOUR and TYPE: 固定配色（ダーク/ライト共通）。個人=コーラル、仕事=ブルー、待ち=山吹、完了=若葉、破棄=グレー。Zen Maru Gothic */
-:root{color-scheme:light;--bg:#f3efe8;--ink:#2d2b33;--mute:#7c7884;--card:#fff;--line:#e4ded4;--acc:#ff7a59;--accsoft:#ffe6dd;--wait:#eea336;--done:#4fae7f;--trash:#9a9aa3;--warn:#e5484d}
-body[data-tab=work]{--acc:#3f7fd9;--accsoft:#dfeafb}
+   IDEA: 冷蔵庫に貼る色付きの付箋ボード。タブはプロジェクトごとの色違いのボード（名前と色は自由）
+   COLOUR and TYPE: 固定配色（ダーク/ライト共通）。タブの色が見出しの色になる。待ち=山吹、完了=若葉、破棄=グレー。Zen Maru Gothic */
+:root{color-scheme:light;--bg:#f3efe8;--ink:#2d2b33;--mute:#7c7884;--card:#fff;--line:#e4ded4;--acc:#3f7fd9;--accsoft:#dfeafb;--wait:#eea336;--done:#4fae7f;--trash:#9a9aa3;--warn:#e5484d}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;}
 body{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
@@ -35,7 +34,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
-<body data-tab="work">
+<body>
 <style>
 .top{flex:none;background:var(--acc);color:#fff;padding:calc(env(safe-area-inset-top) + 14px) max(4vw,16px) 0;transition:background .25s}
 .bar{display:flex;align-items:center;gap:12px;max-width:1840px;margin:0 auto}
@@ -46,11 +45,15 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .ib[aria-pressed=true] small{background:var(--acc);color:#fff}
 .ib img{width:30px;height:30px;border-radius:50%;display:block}
 #meBtn{border-radius:50%}
-.tabs{display:flex;gap:6px;max-width:1840px;margin:14px auto 0}
-.tab{flex:1;max-width:200px;padding:11px 12px 13px;border-radius:16px 16px 0 0;font-weight:700;font-size:17px;color:rgba(255,255,255,.85);display:flex;align-items:center;justify-content:center;gap:8px}
+.tabs{display:flex;gap:6px;max-width:1840px;margin:14px auto 0;overflow-x:auto;scrollbar-width:none;align-items:flex-end}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:1 1 0;min-width:96px;max-width:200px;padding:11px 12px 13px;border-radius:16px 16px 0 0;font-weight:700;font-size:17px;color:rgba(255,255,255,.88);display:flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap}
+.tab span{overflow:hidden;text-overflow:ellipsis}
+.tab i{flex:none;width:9px;height:9px;border-radius:50%;background:var(--tc);box-shadow:0 0 0 1.5px rgba(255,255,255,.85)}
 .tab[aria-selected=true]{background:var(--bg);color:var(--ink)}
-.tab b{font-size:12px;background:rgba(255,255,255,.25);border-radius:10px;padding:1px 8px}
-.tab[aria-selected=true] b{background:var(--acc);color:#fff}
+.tab[aria-selected=true] i{box-shadow:none}
+.tab em{flex:none;display:grid;place-items:center;color:var(--mute);opacity:.7}
+.tabadd{flex:none;width:44px;height:40px;margin-bottom:4px;border-radius:14px;display:grid;place-items:center;color:#fff;background:rgba(255,255,255,.18)}
 .chips{display:none;gap:6px;padding:12px max(4vw,16px) 0}
 .chips button{flex:1;min-width:0;justify-content:center;padding:8px 4px;transition:transform .12s,background .12s;border-radius:20px;background:var(--card);font-size:14px;font-weight:700;display:flex;gap:6px;align-items:center;border:1.5px solid transparent}
 .chips button.on{border-color:currentColor}
@@ -65,10 +68,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
     </button>
   </div>
-  <div class="tabs" role="tablist">
-    <button class="tab" role="tab" data-t="work" aria-selected="true">仕事</button>
-    <button class="tab" role="tab" data-t="me" aria-selected="false">個人</button>
-  </div>
+  <div class="tabs" role="tablist" id="tabs"></div>
 </header>
 <nav class="chips" id="chips"></nav>
 
@@ -98,6 +98,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .ctxlanes{display:flex;gap:6px;padding:4px 6px 6px}
 .ctxlanes button{flex:1;padding:8px 4px;border-radius:16px;background:var(--bg);color:var(--c);font-weight:700;font-size:13px;border:1.5px solid transparent}
 .ctxlanes button:hover{border-color:var(--c)}
+.ctxlanes.wrap{flex-wrap:wrap}.ctxlanes.wrap button{flex:1 1 40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fab{display:none;position:fixed;right:20px;bottom:calc(env(safe-area-inset-bottom) + 20px);width:60px;height:60px;border-radius:50%;background:var(--acc);color:#fff;place-items:center;z-index:6;box-shadow:0 6px 18px rgba(0,0,0,.22);transition:transform .12s}
 .fab:active{transform:scale(.92)}
 .list{flex:1;display:flex;flex-direction:column;gap:8px;min-height:48px;border-radius:14px}
@@ -115,7 +116,9 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .card.editing .info{opacity:1}
 @media(hover:hover){.card:hover .info{opacity:.75}.card:hover .info:hover{opacity:1}}
 .done .tt,.trash .tt{color:var(--mute);text-decoration:line-through;text-decoration-color:rgba(0,0,0,.25)}
-.nt{color:var(--mute);font-size:13px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nt{color:var(--mute);font-size:13px;line-height:1.5;margin-top:2px;white-space:pre-wrap;overflow-wrap:anywhere}
+.card:not(.editing) .tt:empty:has(+.nt){display:none}
+.card:not(.editing) .tt:empty+.nt{margin-top:0;color:var(--ink)}
 .due{display:inline-flex;gap:4px;align-items:center;margin-top:6px;font-size:13px;font-weight:700;padding:2px 9px;border-radius:9px;background:#f1eee9;color:var(--mute);white-space:nowrap}
 .due.today{background:var(--accsoft);color:var(--acc)}
 .due.over{background:#fde4e4;color:var(--warn)}
@@ -170,6 +173,12 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .pick input{width:100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:10px;border:1.5px solid var(--line);background:#faf8f4;color:var(--ink)}
 .seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:8px}
 .seg.two{grid-template-columns:1fr 1fr}
+.seg.tabseg{display:flex;flex-wrap:wrap}.seg.tabseg button{flex:1 1 30%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:10px 8px}
+.sh b{font-size:16px}
+.swatches{display:flex;flex-wrap:wrap;gap:12px;padding:14px}
+.swatches button{width:38px;height:38px;border-radius:50%;background:var(--c);box-shadow:0 0 0 3px var(--card),0 0 0 3px var(--card)}
+.swatches button.on{box-shadow:0 0 0 3px var(--card),0 0 0 5.5px var(--c)}
+.mv{padding:9px 14px;border-radius:12px;background:#f5f2ec;font-weight:700;font-size:14px;min-height:42px}
 .seg button{padding:10px 4px;border-radius:10px;font-weight:700;font-size:14px;color:var(--mute);background:#f5f2ec;min-height:44px}
 .seg button.on{background:var(--c,var(--acc));color:#fff}
 .del{width:100%;padding:14px;border-radius:14px;background:var(--card);color:var(--warn);font-weight:700;min-height:48px}
@@ -211,8 +220,19 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
       <div class="pick" id="pT" hidden><input type="time" id="fTm"></div>
     </div>
     <div class="grp"><div class="seg" id="segL"></div></div>
-    <div class="grp"><div class="seg two" id="segB"></div></div>
+    <div class="grp"><div class="seg tabseg" id="segB"></div></div>
     <button class="del" id="del">完全に削除</button>
+  </div>
+</div>
+
+<div class="veil" id="tabVeil">
+  <div class="sheet" role="dialog" aria-modal="true" aria-label="タブ">
+    <div class="grab"></div>
+    <div class="sh"><button id="tabCancel">キャンセル</button><b id="tabHead">タブ</b><button id="tabOk">完了</button></div>
+    <div class="grp"><input type="text" id="tabName" placeholder="タブの名前（プロジェクト名など）" maxlength="30" autocomplete="off" enterkeyhint="done"></div>
+    <div class="grp"><div class="swatches" id="tabColors"></div></div>
+    <div class="grp" id="tabMoveGrp"><div class="row"><label>並び順</label><button class="mv" id="tabLeft">← 左へ</button><button class="mv" id="tabRight">右へ →</button></div></div>
+    <button class="del" id="tabDel">このタブを削除</button>
   </div>
 </div>
 
