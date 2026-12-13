@@ -108,26 +108,32 @@ function laneTasks(k){
   return a.sort((x,y)=>(x.order??0)-(y.order??0));
 }
 /* ---------- 育つ植物（ためし中。plant.js とこのまとまりを消せば外せます） ---------- */
-let plantOn=(()=>{try{return localStorage.getItem('kb_plant')!=='0'}catch(e){return true}})(),plantLast=null,plantSt=null;
+let plantOn=(()=>{try{return localStorage.getItem('kb_plant')!=='0'}catch(e){return true}})(),plantSt=null,plantShow=null;
 const plantPop=document.createElement('div');plantPop.className='duepop';plantPop.id='plantPop';plantPop.innerHTML='<div class="dpm plantm"></div>';document.body.appendChild(plantPop);
 plantPop.addEventListener('click',()=>plantPop.classList.remove('open'));
 function drawPlant(){
   const b=$('potBtn');if(!b)return;
   const P=window.KBPlant;
-  if(!P||!plantOn){b.hidden=true;plantLast=null;plantSt=null;return}
+  if(!P||!plantOn){b.hidden=true;plantSt=null;plantShow=null;return}
   plantSt=P.state(tasks,user&&user.uid);b.hidden=false;
-  b.innerHTML=P.svg(plantSt.stage,plantSt.color,30);
-  const up=plantLast!==null&&plantSt.stage>plantLast;plantLast=plantSt.stage;
-  if(up&&!calm())setTimeout(()=>{document.querySelectorAll('#potBtn svg,#chips .chippot svg').forEach(v=>v.animate&&v.animate([{transform:'scale(1)'},{transform:'translateY(-5px) scale(1.4) rotate(-8deg)',offset:.4},{transform:'scale(.94)',offset:.7},{transform:'none'}],{duration:620,easing:'ease-out'}))},flying.size?1350:150);
+  // カードが完了へ飛んでいる間は前の姿のまま。スポッと入ったとき（plantGrow）に育てる
+  const prev=plantShow;
+  if(!(flying.size&&prev&&plantSt.stage>prev.stage))plantShow={stage:plantSt.stage,color:plantSt.color};
+  b.innerHTML=P.svg(plantShow.stage,plantShow.color,30);
+  if(prev&&plantShow.stage>prev.stage&&!calm())setTimeout(()=>{document.querySelectorAll('#potBtn svg,#chips .chippot svg').forEach(v=>v.animate&&v.animate([{transform:'scale(1)'},{transform:'translateY(-4px) scale(1.35) rotate(-8deg)',offset:.4},{transform:'scale(.94)',offset:.7},{transform:'none'}],{duration:620,easing:'ease-out'}))},40);
 }
-// スマホや狭い画面では、どのレーンにいても見える「完了」ボタンにも鉢を出す
-function chipPot(){const P=window.KBPlant;return P&&plantOn&&plantSt?`<span class="chippot">${P.svg(plantSt.stage,plantSt.color,24)}</span>`:''}
+function plantGrow(){
+  if(flying.size||!plantOn)return;
+  drawPlant();const c=document.querySelector('#chips [data-go=done] .chippot');if(c)c.outerHTML=chipPot();
+}
+// スマホや狭い画面では、どのレーンにいても見える「完了」ボタンの右側にも鉢を出す
+function chipPot(){const P=window.KBPlant;return P&&plantOn&&plantShow?`<span class="chippot">${P.svg(plantShow.stage,plantShow.color,24)}</span>`:''}
 function openPlant(){
   const P=window.KBPlant;if(!P||!plantSt)return;
   const m=plantPop.querySelector('.plantm'),g=plantSt.garden;
-  m.innerHTML=`<div class="dph">今週の鉢</div><div class="potbig">${P.svg(plantSt.stage,plantSt.color,96)}</div>
+  m.innerHTML=`<div class="dph">今週の鉢</div><div class="potbig">${P.svg((plantShow||plantSt).stage,(plantShow||plantSt).color,96)}</div>
     <div class="dph">花だん</div>${g.length?`<div class="garden">${g.map(x=>`<span title="${x.week}の週">${P.bloom(x.color,34)}</span>`).join('')}</div>`:'<p class="gnone">咲いた花はここに並びます</p>'}
-    <p class="gnote">完了するたびに育って、毎週月曜に新しい芽から始まります</p>`;
+    <p class="gnote">完了するたびに育ち、7回で花が咲きます。毎週月曜に新しい鉢から始まります</p>`;
   const r=$('potBtn').getBoundingClientRect();
   m.style.top=Math.min(r.bottom+8,innerHeight-360)+'px';m.style.right='';m.style.left=Math.max(8,Math.min(r.left-20,innerWidth-268))+'px';
   plantPop.classList.add('open');
@@ -178,7 +184,7 @@ function render(force){
   drawPlant(); // 育つ植物
   $('lane-trash').hidden=!showTrash;
   board.classList.toggle('tr',showTrash);
-  $('chips').innerHTML=LANES.filter(l=>l.k!=='trash'||showTrash).map(l=>`<button data-go="${l.k}" style="--c:${l.c};color:${l.c}">${l.k==='done'?chipPot():''}${l.n}</button>`).join(''); // 完了ボタンにも鉢（育つ植物）
+  $('chips').innerHTML=LANES.filter(l=>l.k!=='trash'||showTrash).map(l=>`<button data-go="${l.k}" style="--c:${l.c};color:${l.c}">${l.n}${l.k==='done'?chipPot():''}</button>`).join(''); // 完了ボタンにも鉢（育つ植物）
   syncChip();
 }
 const ICON_PEN='<path d="M4 20h4L19 9l-4-4L4 16z"/>';
@@ -349,7 +355,7 @@ function flyDone(clone,r0,id,all){
   if(navigator.vibrate)navigator.vibrate(10);
   let chip=null,done=false;
   const finish=()=>{
-    if(done)return;done=true;flying.delete(id);layer.remove();
+    if(done)return;done=true;flying.delete(id);layer.remove();plantGrow(); // スポッと入ったら植物が育つ
     const e=cardEl(id);if(e){e.style.visibility='';e.animate([{transform:'scale(.92)'},{transform:'scale(1.03)'},{transform:'none'}],{duration:280,easing:'ease-out'})}
     if(chip)chip.animate([{transform:'scale(1)'},{transform:'scale(1.18)'},{transform:'scale(1)'}],{duration:320,easing:'ease-out'});
     if(all)confetti();
