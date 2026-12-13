@@ -6,7 +6,7 @@ const ASSETS=['./','./index.html','./app.js','./plant.js','./firebase-config.js'
   './icons/icon-192.png','./icons/icon-512.png','./icons/apple-touch-icon.png','./icons/favicon-32.png'];
 
 self.addEventListener('install',e=>{
-  e.waitUntil(caches.open(CORE).then(c=>c.addAll(ASSETS.map(u=>new Request(u,{cache:'reload'}))))  // ブラウザの一時保存を飛ばして必ず最新を取る.then(()=>self.skipWaiting()));
+  e.waitUntil(caches.open(CORE).then(c=>c.addAll(ASSETS.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting())); // ブラウザの一時保存を飛ばして必ず最新を取る
 });
 self.addEventListener('activate',e=>{
   e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CORE&&k!==FONTS).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));
@@ -30,11 +30,15 @@ self.addEventListener('fetch',e=>{
       .catch(()=>caches.match('./index.html',{ignoreSearch:true})));
     return;
   }
-  // そのほか：保存しておいたものをすぐ返し、裏で新しくする
+  // そのほか：まずネットから最新を取り、つながらない・遅いときだけ保存しておいたもの
+  // （古いファイルが混ざって新しい機能が出ない、を防ぐ）
   e.respondWith(caches.open(CORE).then(async c=>{
-    const hit=await c.match(req,{ignoreSearch:true});
-    const net=fetch(req,{cache:'no-cache'}).then(res=>{if(res.ok)c.put(req,res.clone());return res}).catch(()=>hit);
-    return hit||net;
+    try{
+      const res=await Promise.race([fetch(req,{cache:'no-cache'}),new Promise((_,ng)=>setTimeout(()=>ng(new Error('slow')),4000))]);
+      if(res.ok)c.put(req,res.clone());return res;
+    }catch(_){
+      const hit=await c.match(req,{ignoreSearch:true});return hit||fetch(req);
+    }
   }));
 });
 // 将来の通知機能：ここに push / notificationclick のイベントを追加できます

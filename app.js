@@ -114,12 +114,14 @@ plantPop.addEventListener('click',()=>plantPop.classList.remove('open'));
 function drawPlant(){
   const b=$('potBtn');if(!b)return;
   const P=window.KBPlant;
-  if(!P||!plantOn){b.hidden=true;plantLast=null;return}
+  if(!P||!plantOn){b.hidden=true;plantLast=null;plantSt=null;return}
   plantSt=P.state(tasks,user&&user.uid);b.hidden=false;
   b.innerHTML=P.svg(plantSt.stage,plantSt.color,30);
   const up=plantLast!==null&&plantSt.stage>plantLast;plantLast=plantSt.stage;
-  if(up&&!calm())setTimeout(()=>{const v=$('potBtn')&&$('potBtn').querySelector('svg');if(v&&v.animate)v.animate([{transform:'scale(1)'},{transform:'translateY(-5px) scale(1.4) rotate(-8deg)',offset:.4},{transform:'scale(.94)',offset:.7},{transform:'none'}],{duration:620,easing:'ease-out'})},flying.size?1350:150);
+  if(up&&!calm())setTimeout(()=>{document.querySelectorAll('#potBtn svg,#chips .chippot svg').forEach(v=>v.animate&&v.animate([{transform:'scale(1)'},{transform:'translateY(-5px) scale(1.4) rotate(-8deg)',offset:.4},{transform:'scale(.94)',offset:.7},{transform:'none'}],{duration:620,easing:'ease-out'}))},flying.size?1350:150);
 }
+// スマホや狭い画面では、どのレーンにいても見える「完了」ボタンにも鉢を出す
+function chipPot(){const P=window.KBPlant;return P&&plantOn&&plantSt?`<span class="chippot">${P.svg(plantSt.stage,plantSt.color,24)}</span>`:''}
 function openPlant(){
   const P=window.KBPlant;if(!P||!plantSt)return;
   const m=plantPop.querySelector('.plantm'),g=plantSt.garden;
@@ -176,7 +178,7 @@ function render(force){
   drawPlant(); // 育つ植物
   $('lane-trash').hidden=!showTrash;
   board.classList.toggle('tr',showTrash);
-  $('chips').innerHTML=LANES.filter(l=>l.k!=='trash'||showTrash).map(l=>`<button data-go="${l.k}" style="--c:${l.c};color:${l.c}">${l.n}</button>`).join('');
+  $('chips').innerHTML=LANES.filter(l=>l.k!=='trash'||showTrash).map(l=>`<button data-go="${l.k}" style="--c:${l.c};color:${l.c}">${l.k==='done'?chipPot():''}${l.n}</button>`).join(''); // 完了ボタンにも鉢（育つ植物）
   syncChip();
 }
 const ICON_PEN='<path d="M4 20h4L19 9l-4-4L4 16z"/>';
