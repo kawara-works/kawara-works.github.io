@@ -185,6 +185,38 @@
     const [cx,cy]=rot(x,y,a,3.5,0);
     return `<circle cx="${cx}" cy="${cy}" r="3.3" fill="${BUDPINK}" stroke="#c95f84" stroke-width=".5"/><path d="M${cx} ${f(cy-2.9)}V${f(cy+2.9)}M${f(cx-2.6)} ${f(cy-1.2)}L${f(cx+2.6)} ${f(cy+1.2)}" stroke="#f7b3c8" stroke-width=".45"/>`+cap(2.2,2.6,'#8fcf7e')+hl(cx-1.2,cy-1.2,.8,.48);
   }
+  // 開花前の蕾：縦長のたまご形（先は少しとがる）
+  function egg(x,y,a,L,W,fill,stroke){
+    const p=(t,w)=>rot(x,y,a,L*t,W*w).join(' ');
+    return `<path d="M${f(x)} ${f(y)}C${p(.02,.75)} ${p(.32,1.12)} ${p(.58,1)}C${p(.8,.88)} ${p(.95,.42)} ${p(1,0)}C${p(.95,-.42)} ${p(.8,-.88)} ${p(.58,-1)}C${p(.32,-1.12)} ${p(.02,-.75)} ${f(x)} ${f(y)}z" fill="${fill}" stroke="${stroke}" stroke-width=".45" stroke-linejoin="round"/>`;
+  }
+  // がく（根もとを包む緑のギザギザ）。h はどこまで包むか
+  function calyx(x,y,a,L,W,h){
+    const p=(t,w)=>rot(x,y,a,L*t,W*w).join(' ');
+    return `<path d="M${f(x)} ${f(y)}C${p(.02,.8)} ${p(h*.6,1.12)} ${p(h,1.02)}L${p(h*.78,.5)}L${p(h*1.04,0)}L${p(h*.78,-.5)}L${p(h,-1.02)}C${p(h*.6,-1.12)} ${p(.02,-.8)} ${f(x)} ${f(y)}z" fill="#8fcf7e" stroke="${GRNL}" stroke-width=".45" stroke-linejoin="round"/>`;
+  }
+  // 房：枝の1か所から細い軸がのびて、蕾が2〜3個まとまってつく
+  // 7：緑の皮から先っぽがピンクにのぞく／8：軸がのびてピンクの縦長の蕾
+  const FAN=[[-34,0,34],[-34,0,34],[-34,0,34],[-20,18]];
+  function bunch(i,stage){
+    const [x,y,a]=SPOTS[i],ok=stage>=8,d=i===3,stem=ok?(d?1.8:2.8):(d?1.2:1.8),L=ok?(d?4:4.6):(d?3.6:4.1),W=ok?1.25:1.15,spread=ok?1:.9;
+    let st='',bd='';
+    const fan=FAN[i],order=fan.map((v,k)=>k).sort((m,n)=>Math.abs(fan[n])-Math.abs(fan[m]));
+    for(const k of order){
+      const mid=Math.abs(fan[k])<20,b=a+fan[k]*spread,[bx,by]=rot(x,y,b,stem*(mid?1.12:1),0);
+      st+=`<path d="M${x} ${y}L${bx} ${by}" stroke="${ok?'#7fb86b':'#6f9e58'}" stroke-width=".7" stroke-linecap="round"/>`;
+      if(ok){
+        const LL=L*(mid?1.08:1);
+        bd+=egg(bx,by,b,LL,W*(mid?1.08:1),mid?'#f7b4c8':'#f096b3','#c95f84');
+        const [ux,uy]=rot(bx,by,b,LL*.97,0),[vx,vy]=rot(bx,by,b,LL*.55,W*.6),[wx,wy]=rot(bx,by,b,LL*.42,-W*.15);
+        bd+=`<path d="M${ux} ${uy}Q${vx} ${vy} ${wx} ${wy}" stroke="#fcd9e3" stroke-width=".45" fill="none" stroke-linecap="round"/>`;
+        bd+=calyx(bx,by,b,LL,W*1.02,.34)+hl(...rot(bx,by,b,LL*.7,-W*.42),.48,.26,b);
+      }else{
+        bd+=egg(bx,by,b,L,W,BUDPINK,'#c95f84')+calyx(bx,by,b,L,W*1.1,.58)+hl(...rot(bx,by,b,L*.42,-W*.5),.42,.24,b);
+      }
+    }
+    return st+bd;
+  }
   function wood(){
     let lo='',hi='';
     for(const [d,w] of BRANCH){
@@ -199,7 +231,8 @@
   function sakuraBranch(stage,c){
     let g=wood();
     if(stage<=5){const [n,gr]=BUDS[stage];for(let i=0;i<n;i++)g+=sakuraBud(...SPOTS[i],i<gr?'green':'brown');return g}
-    if(stage<=8){const k=['green','pink','ball'][stage-6];for(let i=SPOTS.length-1;i>=0;i--)g+=sakuraBud(...SPOTS[i],k);return g}
+    if(stage===6){for(let i=SPOTS.length-1;i>=0;i--)g+=sakuraBud(...SPOTS[i],'green');return g}
+    if(stage<=8){for(let i=SPOTS.length-1;i>=0;i--)g+=bunch(i,stage);return g}
     // 9：満開。小さい花から描いて、大きい花を手前に
     for(let i=SPOTS.length-1;i>=0;i--){const [x,y,a]=SPOTS[i],[cx,cy]=rot(x,y,a,1.9,0);g+=FLOWER.sakura(cx,cy,BLOOMR[i],c)}
     if(stage>=10)g+=`<ellipse cx="17.4" cy="28" rx="1.5" ry=".85" fill="${c}" stroke="#e7a3b6" stroke-width=".35" transform="rotate(30 17.4 28)"/><ellipse cx="25.4" cy="28.2" rx="1.4" ry=".8" fill="${c}" stroke="#e7a3b6" stroke-width=".35" transform="rotate(-25 25.4 28.2)"/>`;
