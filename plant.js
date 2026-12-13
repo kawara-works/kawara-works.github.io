@@ -167,6 +167,7 @@
   const SPOTS=[[13.17,17.06,-118],[15.69,16.87,-55],[16.39,19.19,5]];
   // 房の先（どの花芽から出るか、花の中心x,y、花の大きさ、咲く順）
   const BORDER=[1,0,2];
+  const HUB=[[19.4,17.6,4.8],[14.8,15.4,5.2]];
   const PED=[[0,8.66,11.91,5.4,2],[0,13.83,8.41,5.6,1],[1,20.35,9.88,5.8,0],[1,23.97,15.44,5.6,1],[2,22.47,21.37,5.2,2],[2,18.8,22.9,3.9,2]];
   function drop(x,y,a,L,W,fill,stroke){
     const t=rot(x,y,a,L,0),c1=rot(x,y,a,L*.4,W*1.25),c2=rot(x,y,a,L*.4,-W*1.25),t1=rot(x,y,a,L*1.02,W*.55),t2=rot(x,y,a,L*1.02,-W*.55);
@@ -191,7 +192,7 @@
   }
   // 房の先の蕾（6回目以降、まだ咲いていないもの）。g は軸ののび具合
   function pedBud(p,g){
-    const [sx,sy]=SPOTS[p[0]],a=Math.atan2(p[2]-sy,p[1]-sx)*180/Math.PI,len=Math.hypot(p[1]-sx,p[2]-sy)*g,[bx,by]=rot(sx,sy,a,len,0),L=4.6,W=1.35,last=p[4]===2&&g>.5;
+    const [sx,sy]=SPOTS[p[0]],a=Math.atan2(p[2]-sy,p[1]-sx)*180/Math.PI,len=Math.hypot(p[1]-sx,p[2]-sy)*g,[bx,by]=rot(sx,sy,a,len,0),L=6,W=1.9,last=p[4]===2&&g>.5;
     return [`<path d="M${sx} ${sy}L${bx} ${by}" stroke="#7fb86b" stroke-width=".75" stroke-linecap="round"/>`,
       egg(bx,by,a,L,W,last?'#f7b4c8':'#f096b3','#c95f84')
       +`<path d="M${rot(bx,by,a,L*.97,0).join(' ')}Q${rot(bx,by,a,L*.55,W*.6).join(' ')} ${rot(bx,by,a,L*.42,-W*.15).join(' ')}" stroke="#fcd9e3" stroke-width=".45" fill="none" stroke-linecap="round"/>`
@@ -217,9 +218,11 @@
     const open=stage>=9?3:stage-6;let st='',bd='',fl='';
     for(const p of PED){
       if(p[4]<open)continue;
-      const [a,b]=pedBud(p,stage===6?.42:.6);st+=a;bd+=b;
+      const [a,b]=pedBud(p,stage===6?.3:.45);st+=a;bd+=b;
     }
     const opened=PED.filter(p=>p[4]<open).sort((m,n)=>m[3]-n[3]);
+    // 満開では枝先と軸が見えないよう、まんなかにも咲かせる
+    if(stage>=9)for(const [x,y,r] of HUB)fl+=FLOWER.sakura(x,y,r,c);
     for(const p of opened){const [sx,sy]=SPOTS[p[0]];st+=`<path d="M${sx} ${sy}L${p[1]} ${p[2]}" stroke="#7fb86b" stroke-width=".75" stroke-linecap="round"/>`;fl+=FLOWER.sakura(p[1],p[2],p[3],c)}
     g+=st+bd+fl;
     if(stage>=10)g+=`<ellipse cx="27" cy="27" rx="1.5" ry=".85" fill="${c}" stroke="#e7a3b6" stroke-width=".35" transform="rotate(30 27 27)"/><ellipse cx="13.6" cy="28" rx="1.4" ry=".8" fill="${c}" stroke="#e7a3b6" stroke-width=".35" transform="rotate(-25 13.6 28)"/>`;
