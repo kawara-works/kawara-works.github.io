@@ -172,13 +172,13 @@ function render(force){
   for(const l of LANES){
     const a=laneTasks(l.k);
     const el=board.querySelector(`.list[data-lane=${l.k}]`);
-    el.querySelectorAll('.card,.swact,.oldbar').forEach(c=>c.remove());el.classList.remove('swl');
+    el.querySelectorAll('.card,.swact,.oldbar,.gap').forEach(c=>c.remove());el.classList.remove('swl');
     if(l.k==='done'){
       const cut=recentFrom(),fresh=a.filter(t=>(t.doneAt||0)>=cut),old=a.filter(t=>(t.doneAt||0)<cut);
       el.classList.toggle('fold',foldOld);
       el.insertAdjacentHTML('afterbegin',fresh.map((t,i)=>cardHTML(t,i,l.k)).join('')
         +(old.length?`<button type="button" class="oldbar" data-fold aria-expanded="${!foldOld}">${svg('<path d="M6 9l6 6 6-6"/>',16)}前の完了</button>`+old.map((t,i)=>cardHTML(t,i,l.k,true)).join(''):''));
-    }else el.insertAdjacentHTML('afterbegin',a.map((t,i)=>cardHTML(t,i,l.k)).join(''));
+    }else{el.insertAdjacentHTML('afterbegin',a.map((t,i)=>cardHTML(t,i,l.k)).join(''));drawGaps(el,l.k,a)}
     $('c-'+l.k).textContent='';  // 件数は出さない（数の多さで疲れないように）
   }
   board.querySelector('[data-clear]').hidden=!laneTasks('trash').length;
@@ -331,10 +331,28 @@ function stampSVG(){
 }
 // 飛んでいる途中のカードは、完了レーンに先に出さない（同期で描き直されても隠したまま）
 const flying=new Set();
+// 完了へ飛んでいく間は、元の場所をあけたままにして、下のカードがすぐ詰まらないようにする
+const leaving=new Map();
+const gapPx=el=>parseFloat(getComputedStyle(el).rowGap)||0;
+function drawGaps(el,k,a){
+  for(const [id,g] of leaving){
+    if(g.lane!==k||g.tab!==tab)continue;
+    const cs=[...el.querySelectorAll('.card')],i=a.findIndex(x=>(x.order??0)>g.order);
+    const d=document.createElement('div');d.className='gap';d.dataset.gap=id;
+    if(g.shut){d.style.height='0px';d.style.marginBottom=-gapPx(el)+'px'}else d.style.height=g.h+'px';
+    const ref=i>=0?cs[i]:null;if(ref)el.insertBefore(d,ref);else if(cs.length)cs[cs.length-1].after(d);else el.prepend(d);
+  }
+}
+function shutGap(id){
+  const g=leaving.get(id);if(!g||g.shut)return;g.shut=true;
+  const d=document.querySelector(`.gap[data-gap="${CSS.escape(id)}"]`);if(!d)return;
+  d.animate([{height:g.h+'px',marginBottom:'0px'},{height:'0px',marginBottom:-gapPx(d.parentElement)+'px'}],{duration:340,easing:'cubic-bezier(.4,0,.2,1)',fill:'forwards'});
+}
+function dropGap(id){leaving.delete(id);const d=document.querySelector(`.gap[data-gap="${CSS.escape(id)}"]`);if(d)d.remove()}
 function completeTask(t){
   const card=cardEl(t.id),r0=card&&card.getBoundingClientRect();
   const clone=card&&r0&&r0.width&&!calm()?card.cloneNode(true):null;
-  if(clone)flying.add(t.id);
+  if(clone){flying.add(t.id);leaving.set(t.id,{lane:t.lane,tab:tabOf(t),order:t.order??0,h:r0.height})}
   const undo=moveTo(t,'done',true);
   const all=allDoneIn(tabOf(t));
   toast(all?'ぜんぶ完了！おつかれさまでした':'完了にしました',undo);
@@ -356,13 +374,13 @@ function flyDone(clone,r0,id,all){
   if(navigator.vibrate)navigator.vibrate(10);
   let chip=null,done=false;
   const finish=()=>{
-    if(done)return;done=true;flying.delete(id);layer.remove();plantGrow(); // スポッと入ったら植物が育つ
+    if(done)return;done=true;flying.delete(id);dropGap(id);layer.remove();plantGrow(); // スポッと入ったら植物が育つ
     const e=cardEl(id);if(e){e.style.visibility='';e.animate([{transform:'scale(.92)'},{transform:'scale(1.03)'},{transform:'none'}],{duration:280,easing:'ease-out'})}
     if(chip)chip.animate([{transform:'scale(1)'},{transform:'scale(1.18)'},{transform:'scale(1)'}],{duration:320,easing:'ease-out'});
     if(all)confetti();
   };
   setTimeout(()=>{
-    hide();
+    hide();shutGap(id);
     const nav=$('chips');let tr=null,toChip=false;
     if(phone()&&getComputedStyle(nav).display!=='none'){chip=nav.querySelector('[data-go=done]');if(chip){tr=chip.getBoundingClientRect();toChip=true}}
     if(!tr){const e=cardEl(id);if(e)tr=e.getBoundingClientRect()}
