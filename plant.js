@@ -160,32 +160,48 @@
   }
 
   /* ---------- サクラは鉢なしの枝：茶色の蕾が増え、緑→ピンク→満開 ---------- */
-  const BRANCH=[['M2.5 28C8 25 12 21 15.5 17.5C19 14 23 9.5 28.5 6',1.5],['M11.6 21.2Q8.6 17 8.4 12.6',.95],['M20.2 12.6Q24 13.6 26.8 16.8',.95],['M24.2 9.4Q23.8 7 22.4 5.2',.9]];
+  // 枝は少しくねらせ、先にいくほど細く。小枝は伸びる向きにななめに分かれる
+  const BRANCH=[
+    [[2,29.4],[7.6,25],[12.6,22],[17,16.8],[21.6,13.4],[24.8,9.6],[27.8,6.6]],2.1,.9,
+    [[12.6,22],[12.4,18.4],[14.2,13.6]],1.15,.7,
+    [[17,16.8],[17.2,13.6],[18.9,10]],1,.65,
+    [[21.6,13.4],[24.6,13.2],[27,14.8]],1,.65,
+    [[7.6,25],[7.6,22.2],[8.8,19.2]],.95,.6
+  ];
   // 蕾のつく場所（x,y,向き）。1回目に1つ、そのあと2つずつ増える
-  const SPOTS=[[16.2,15.6,-70],[8.4,12.6,-95],[26.8,16.8,55],[26.2,7.6,-80],[6,25.4,-115],[22.4,5.2,-110],[9.4,16.8,-170],[23.6,14.2,-65],[12.4,20.1,-60]];
+  const SPOTS=[[14.2,13.6,-75],[27.6,6.8,-60],[27,14.8,-10],[18.9,10,-70],[8.8,19.2,-80],[10.4,23.2,-65],[20.2,14.6,-55],[12.9,17.4,-150],[24.2,10.6,-15]];
   function drop(x,y,a,L,W,fill,stroke){
     const t=rot(x,y,a,L,0),c1=rot(x,y,a,L*.45,W*1.3),c2=rot(x,y,a,L*.45,-W*1.3),t1=rot(x,y,a,L*1.03,W*.35),t2=rot(x,y,a,L*1.03,-W*.35);
     return `<path d="M${f(x)} ${f(y)}C${c1[0]} ${c1[1]} ${t1[0]} ${t1[1]} ${t[0]} ${t[1]}C${t2[0]} ${t2[1]} ${c2[0]} ${c2[1]} ${f(x)} ${f(y)}z" fill="${fill}" stroke="${stroke}" stroke-width=".45" stroke-linejoin="round"/>`;
   }
-  const BROWN='#cd8d5f',BROWNL='#7a4c30',BUDPINK='#ef86a8';
-  function sakuraBud(x,y,a,stage){
-    if(stage<=5)return drop(x,y,a,3.7,1.5,BROWN,BROWNL)+drop(x,y,a,1.9,1.55,'#a8704a',BROWNL)+hl(...rot(x,y,a,2.7,-.4),.45,.28,a);
-    if(stage===6)return drop(x,y,a,4.2,1.7,'#a9d98a','#5f9e55')+drop(x,y,a,2.1,1.75,BROWN,BROWNL)+hl(...rot(x,y,a,3.2,-.5),.5,.3,a);
-    if(stage===7)return drop(x,y,a,4.5,1.85,BUDPINK,'#c95f84')+drop(x,y,a,2.3,1.9,'#8fcf7e','#5f9e55')+hl(...rot(x,y,a,3.4,-.6),.55,.32,a);
-    const [cx,cy]=rot(x,y,a,2.6,0); // 8：ふくらんで開花寸前
-    return `<circle cx="${cx}" cy="${cy}" r="2.4" fill="${BUDPINK}" stroke="#c95f84" stroke-width=".45"/><path d="M${cx} ${f(cy-2)}V${f(cy+2)}M${f(cx-1.8)} ${f(cy-.8)}L${f(cx+1.8)} ${f(cy+.8)}" stroke="#f7b3c8" stroke-width=".35"/>`+drop(x,y,a,1.8,1.6,'#8fcf7e','#5f9e55')+hl(cx-.9,cy-.9,.55,.35);
+  const BROWN='#cd8d5f',BROWNL='#7a4c30',BUDPINK='#ef86a8',GRN='#a9d98a',GRNL='#5f9e55';
+  // 蕾：brown 冬芽／green 緑がのぞく花芽／pink 色づく／ball 開花寸前
+  function sakuraBud(x,y,a,k){
+    if(k==='brown')return drop(x,y,a,4.4,1.75,BROWN,BROWNL)+drop(x,y,a,2.2,1.8,'#a8704a',BROWNL)+hl(...rot(x,y,a,3.2,-.5),.55,.32,a);
+    if(k==='green')return drop(x,y,a,5,2,GRN,GRNL)+drop(x,y,a,2.5,2.05,BROWN,BROWNL)+hl(...rot(x,y,a,3.8,-.6),.6,.35,a);
+    if(k==='pink')return drop(x,y,a,5.3,2.2,BUDPINK,'#c95f84')+drop(x,y,a,2.7,2.25,'#8fcf7e',GRNL)+hl(...rot(x,y,a,4,-.7),.65,.38,a);
+    const [cx,cy]=rot(x,y,a,3,0);
+    return `<circle cx="${cx}" cy="${cy}" r="2.8" fill="${BUDPINK}" stroke="#c95f84" stroke-width=".45"/><path d="M${cx} ${f(cy-2.4)}V${f(cy+2.4)}M${f(cx-2.1)} ${f(cy-1)}L${f(cx+2.1)} ${f(cy+1)}" stroke="#f7b3c8" stroke-width=".4"/>`+drop(x,y,a,2,1.8,'#8fcf7e',GRNL)+hl(cx-1,cy-1,.65,.4);
   }
+  function wood(){
+    let lo='',hi='';
+    for(let b=0;b<BRANCH.length;b+=3){const p=BRANCH[b],w0=BRANCH[b+1],w1=BRANCH[b+2];
+      for(let i=0;i<p.length-1;i++){const w=w0+(w1-w0)*i/(p.length-2||1),d=`M${p[i][0]} ${p[i][1]}L${p[i+1][0]} ${p[i+1][1]}`;
+        lo+=`<path d="${d}" stroke="${BROWNL}" stroke-width="${f(w+.6)}" stroke-linecap="round" fill="none"/>`;
+        hi+=`<path d="${d}" stroke="${WOOD}" stroke-width="${f(w)}" stroke-linecap="round" fill="none"/>`}}
+    return lo+hi;
+  }
+  // 段階ごとの蕾の数と、そのうち緑になっている数
+  const BUDS=[[0,0],[1,0],[3,0],[5,0],[7,2],[9,5]];
   function sakuraBranch(stage,c){
-    let g='';
-    for(const [d,w] of BRANCH)g+=`<path d="${d}" stroke="${BROWNL}" stroke-width="${f(w+.6)}" stroke-linecap="round" fill="none"/>`;
-    for(const [d,w] of BRANCH)g+=`<path d="${d}" stroke="${WOOD}" stroke-width="${w}" stroke-linecap="round" fill="none"/>`;
-    const n=stage>=5?9:[0,1,3,5,7][stage]||0;
-    if(stage<=8){for(let i=0;i<n;i++)g+=sakuraBud(...SPOTS[i],stage);return g}
+    let g=wood();
+    if(stage<=5){const [n,gr]=BUDS[stage];for(let i=0;i<n;i++)g+=sakuraBud(...SPOTS[i],i<gr?'green':'brown');return g}
+    if(stage<=8){const k=['green','pink','ball'][stage-6];for(const p of SPOTS)g+=sakuraBud(...p,k);return g}
     // 9：満開（房になって咲く）
-    const extra=[[13.4,13.2,2.4],[19.6,8.4,2.4],[25.4,20.4,2.2],[4.2,21.2,2.2],[26.6,11.6,2.2],[18.6,18.4,2.2]];
+    const extra=[[11.4,19.4,3],[22.6,16.8,3],[16,10.6,2.8],[5.4,26.4,2.8],[25.2,4.6,2.8],[19.4,19.2,2.6]];
     for(const [x,y,r] of extra)g+=FLOWER.sakura(x,y,r,c);
-    for(const [x,y,a] of SPOTS){const [cx,cy]=rot(x,y,a,1.8,0);g+=FLOWER.sakura(cx,cy,3.1,c)}
-    if(stage>=10)g+=`<ellipse cx="11" cy="28.6" rx="1.1" ry=".65" fill="${c}" stroke="#e7a3b6" stroke-width=".3" transform="rotate(30 11 28.6)"/><ellipse cx="20" cy="26.4" rx="1.1" ry=".65" fill="${c}" stroke="#e7a3b6" stroke-width=".3" transform="rotate(-25 20 26.4)"/>`;
+    for(const [x,y,a] of SPOTS){const [cx,cy]=rot(x,y,a,2,0);g+=FLOWER.sakura(cx,cy,4,c)}
+    if(stage>=10)g+=`<ellipse cx="11" cy="29" rx="1.3" ry=".75" fill="${c}" stroke="#e7a3b6" stroke-width=".3" transform="rotate(30 11 29)"/><ellipse cx="21" cy="27" rx="1.3" ry=".75" fill="${c}" stroke="#e7a3b6" stroke-width=".3" transform="rotate(-25 21 27)"/>`;
     return g;
   }
 
