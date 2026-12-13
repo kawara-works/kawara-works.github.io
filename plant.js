@@ -159,32 +159,20 @@
     return g+POT;
   }
 
-  /* ---------- サクラは鉢なしの枝：茶色の蕾が増え、緑→ピンク→満開 ---------- */
-  // ころんとした太い枝に小枝が2本。花は4つだけにして大きく、枠からはみ出さない位置に置く
-  const BRANCH=[
-    ['M3.2 28.8Q7.4 24.8 11.6 21',2.8],
-    ['M11.6 21Q15.4 17.4 17.6 14.4Q19.4 12 20.6 10.6',2.2],
-    ['M11.6 21Q9.4 17.8 9.8 14',1.7],
-    ['M16.4 16Q20 16.4 23.2 18.4',1.6]
-  ];
-  // 蕾の根もと（x,y,向き）。この順に増える
-  const SPOTS=[[20.6,10.6,-55],[9.8,14,-95],[23.2,18.4,20],[6.8,24.8,-120]];
-  // 満開のときの花の大きさ（SPOTSと同じ順）
-  const BLOOMR=[6.8,6.4,6.2,4.6];
+  /* ---------- サクラ：1本の枝先に蕾が集まり、房に分かれて1つずつ咲く ---------- */
+  // 枝先 T。ここから3つの花芽（A・B・C）が出て、6回目にそれぞれ2本ずつの房に分かれる
+  const TIP=[14.2,19.2];
+  const BRANCH=[['M2.2 29.8Q6.6 26.6 9.8 23.8',2.6],['M9.8 23.8Q12.4 21.4 14.2 19.2',1.9],['M9.4 24.2Q8.2 23.4 7.6 22',.9]];
+  // 花芽の位置（x,y,向き）。1回目はB、2回目にA、3回目にC
+  const SPOTS=[[13.17,17.06,-118],[15.69,16.87,-55],[16.39,19.19,5]];
+  // 房の先（どの花芽から出るか、花の中心x,y、花の大きさ、咲く順）
+  const BORDER=[1,0,2];
+  const PED=[[0,8.66,11.91,5.4,2],[0,13.83,8.41,5.6,1],[1,20.35,9.88,5.8,0],[1,23.97,15.44,5.6,1],[2,22.47,21.37,5.2,2],[2,18.8,22.9,3.9,2]];
   function drop(x,y,a,L,W,fill,stroke){
     const t=rot(x,y,a,L,0),c1=rot(x,y,a,L*.4,W*1.25),c2=rot(x,y,a,L*.4,-W*1.25),t1=rot(x,y,a,L*1.02,W*.55),t2=rot(x,y,a,L*1.02,-W*.55);
     return `<path d="M${f(x)} ${f(y)}C${c1[0]} ${c1[1]} ${t1[0]} ${t1[1]} ${t[0]} ${t[1]}C${t2[0]} ${t2[1]} ${c2[0]} ${c2[1]} ${f(x)} ${f(y)}z" fill="${fill}" stroke="${stroke}" stroke-width=".5" stroke-linejoin="round"/>`;
   }
   const BROWN='#cd8d5f',BROWNL='#7a4c30',BUDPINK='#ef86a8',GRN='#a9d98a',GRNL='#5f9e55';
-  // 蕾：brown 冬芽／green 緑の花芽／pink 色づく／ball 開花寸前
-  function sakuraBud(x,y,a,k){
-    const cap=(L,W,c)=>drop(x,y,a,L,W,c,k==='brown'?BROWNL:GRNL);
-    if(k==='brown')return drop(x,y,a,5,2.3,BROWN,BROWNL)+cap(2.4,2.4,'#a8704a')+hl(...rot(x,y,a,3.6,-.7),.7,.4,a);
-    if(k==='green')return drop(x,y,a,5.6,2.6,GRN,GRNL)+drop(x,y,a,2.6,2.6,BROWN,BROWNL)+hl(...rot(x,y,a,4.1,-.8),.75,.42,a);
-    if(k==='pink')return drop(x,y,a,5.9,2.8,BUDPINK,'#c95f84')+cap(2.8,2.8,'#8fcf7e')+hl(...rot(x,y,a,4.4,-.9),.8,.45,a);
-    const [cx,cy]=rot(x,y,a,3.5,0);
-    return `<circle cx="${cx}" cy="${cy}" r="3.3" fill="${BUDPINK}" stroke="#c95f84" stroke-width=".5"/><path d="M${cx} ${f(cy-2.9)}V${f(cy+2.9)}M${f(cx-2.6)} ${f(cy-1.2)}L${f(cx+2.6)} ${f(cy+1.2)}" stroke="#f7b3c8" stroke-width=".45"/>`+cap(2.2,2.6,'#8fcf7e')+hl(cx-1.2,cy-1.2,.8,.48);
-  }
   // 開花前の蕾：縦長のたまご形（先は少しとがる）
   function egg(x,y,a,L,W,fill,stroke){
     const p=(t,w)=>rot(x,y,a,L*t,W*w).join(' ');
@@ -195,47 +183,46 @@
     const p=(t,w)=>rot(x,y,a,L*t,W*w).join(' ');
     return `<path d="M${f(x)} ${f(y)}C${p(.02,.8)} ${p(h*.6,1.12)} ${p(h,1.02)}L${p(h*.78,.5)}L${p(h*1.04,0)}L${p(h*.78,-.5)}L${p(h,-1.02)}C${p(h*.6,-1.12)} ${p(.02,-.8)} ${f(x)} ${f(y)}z" fill="#8fcf7e" stroke="${GRNL}" stroke-width=".45" stroke-linejoin="round"/>`;
   }
-  // 房：枝の1か所から細い軸がのびて、蕾が2〜3個まとまってつく
-  // 7：緑の皮から先っぽがピンクにのぞく／8：軸がのびてピンクの縦長の蕾
-  const FAN=[[-34,0,34],[-34,0,34],[-34,0,34],[-20,18]];
-  function bunch(i,stage){
-    const [x,y,a]=SPOTS[i],ok=stage>=8,d=i===3,stem=ok?(d?1.8:2.8):(d?1.2:1.8),L=ok?(d?4:4.6):(d?3.6:4.1),W=ok?1.25:1.15,spread=ok?1:.9;
-    let st='',bd='';
-    const fan=FAN[i],order=fan.map((v,k)=>k).sort((m,n)=>Math.abs(fan[n])-Math.abs(fan[m]));
-    for(const k of order){
-      const mid=Math.abs(fan[k])<20,b=a+fan[k]*spread,[bx,by]=rot(x,y,b,stem*(mid?1.12:1),0);
-      st+=`<path d="M${x} ${y}L${bx} ${by}" stroke="${ok?'#7fb86b':'#6f9e58'}" stroke-width=".7" stroke-linecap="round"/>`;
-      if(ok){
-        const LL=L*(mid?1.08:1);
-        bd+=egg(bx,by,b,LL,W*(mid?1.08:1),mid?'#f7b4c8':'#f096b3','#c95f84');
-        const [ux,uy]=rot(bx,by,b,LL*.97,0),[vx,vy]=rot(bx,by,b,LL*.55,W*.6),[wx,wy]=rot(bx,by,b,LL*.42,-W*.15);
-        bd+=`<path d="M${ux} ${uy}Q${vx} ${vy} ${wx} ${wy}" stroke="#fcd9e3" stroke-width=".45" fill="none" stroke-linecap="round"/>`;
-        bd+=calyx(bx,by,b,LL,W*1.02,.34)+hl(...rot(bx,by,b,LL*.7,-W*.42),.48,.26,b);
-      }else{
-        bd+=egg(bx,by,b,L,W,BUDPINK,'#c95f84')+calyx(bx,by,b,L,W*1.1,.58)+hl(...rot(bx,by,b,L*.42,-W*.5),.42,.24,b);
-      }
-    }
-    return st+bd;
+  // 1〜5回目の花芽：brown 冬芽／green 緑の花芽／plump ふくらんでピンクにのぞく
+  function sakuraBud(x,y,a,k){
+    if(k==='brown')return drop(x,y,a,5.8,2.6,BROWN,BROWNL)+drop(x,y,a,2.6,2.7,'#a8704a',BROWNL)+hl(...rot(x,y,a,4.1,-.8),.8,.45,a);
+    if(k==='green')return drop(x,y,a,6.3,2.9,GRN,GRNL)+drop(x,y,a,2.8,2.9,BROWN,BROWNL)+hl(...rot(x,y,a,4.6,-.9),.85,.48,a);
+    return egg(x,y,a,7,2.7,BUDPINK,'#c95f84')+calyx(x,y,a,7,2.9,.6)+drop(x,y,a,2.2,2.6,BROWN,BROWNL)+hl(...rot(x,y,a,5,-1.1),.75,.42,a);
   }
-  function wood(){
+  // 房の先の蕾（6回目以降、まだ咲いていないもの）。g は軸ののび具合
+  function pedBud(p,g){
+    const [sx,sy]=SPOTS[p[0]],a=Math.atan2(p[2]-sy,p[1]-sx)*180/Math.PI,len=Math.hypot(p[1]-sx,p[2]-sy)*g,[bx,by]=rot(sx,sy,a,len,0),L=4.6,W=1.35,last=p[4]===2&&g>.5;
+    return [`<path d="M${sx} ${sy}L${bx} ${by}" stroke="#7fb86b" stroke-width=".75" stroke-linecap="round"/>`,
+      egg(bx,by,a,L,W,last?'#f7b4c8':'#f096b3','#c95f84')
+      +`<path d="M${rot(bx,by,a,L*.97,0).join(' ')}Q${rot(bx,by,a,L*.55,W*.6).join(' ')} ${rot(bx,by,a,L*.42,-W*.15).join(' ')}" stroke="#fcd9e3" stroke-width=".45" fill="none" stroke-linecap="round"/>`
+      +calyx(bx,by,a,L,W*1.02,.34)+hl(...rot(bx,by,a,L*.7,-W*.42),.48,.26,a)];
+  }
+  function wood(n){
     let lo='',hi='';
-    for(const [d,w] of BRANCH){
+    const spur=[0,1,2].filter(i=>BORDER.indexOf(i)<n).map(i=>[`M${TIP[0]} ${TIP[1]}L${SPOTS[i][0]} ${SPOTS[i][1]}`,1.3]);
+    for(const [d,w] of BRANCH.concat(spur)){
       lo+=`<path d="${d}" stroke="${BROWNL}" stroke-width="${f(w+.8)}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
       hi+=`<path d="${d}" stroke="${WOOD}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
     }
-    // ツヤ
-    return lo+hi+`<path d="M5 26.4Q8 23.4 11 20.6" stroke="#bd8660" stroke-width=".6" stroke-linecap="round" fill="none"/>`;
+    return lo+hi+`<path d="M4.4 27.6Q7 25.6 9.2 23.6" stroke="#bd8660" stroke-width=".6" stroke-linecap="round" fill="none"/>`;
   }
-  // 段階ごとの蕾の数と、そのうち緑になっている数
-  const BUDS=[[0,0],[1,0],[2,0],[3,0],[4,2],[4,3]];
+  // 1〜5回目：花芽の数と、そのうち緑の数
+  const BUDS=[[0,0],[1,0],[2,0],[3,1],[3,3]];
   function sakuraBranch(stage,c){
-    let g=wood();
-    if(stage<=5){const [n,gr]=BUDS[stage];for(let i=0;i<n;i++)g+=sakuraBud(...SPOTS[i],i<gr?'green':'brown');return g}
-    if(stage===6){for(let i=SPOTS.length-1;i>=0;i--)g+=sakuraBud(...SPOTS[i],'green');return g}
-    if(stage<=8){for(let i=SPOTS.length-1;i>=0;i--)g+=bunch(i,stage);return g}
-    // 9：満開。小さい花から描いて、大きい花を手前に
-    for(let i=SPOTS.length-1;i>=0;i--){const [x,y,a]=SPOTS[i],[cx,cy]=rot(x,y,a,1.9,0);g+=FLOWER.sakura(cx,cy,BLOOMR[i],c)}
-    if(stage>=10)g+=`<ellipse cx="17.4" cy="28" rx="1.5" ry=".85" fill="${c}" stroke="#e7a3b6" stroke-width=".35" transform="rotate(30 17.4 28)"/><ellipse cx="25.4" cy="28.2" rx="1.4" ry=".8" fill="${c}" stroke="#e7a3b6" stroke-width=".35" transform="rotate(-25 25.4 28.2)"/>`;
+    let g=wood(stage>=3?3:stage);
+    if(stage===0)return g;
+    if(stage<=4){const [n,gr]=BUDS[stage];for(let k=n-1;k>=0;k--){const i=BORDER[k];g+=sakuraBud(...SPOTS[i],k<gr?'green':'brown')}return g}
+    if(stage===5){for(const i of [2,0,1])g+=sakuraBud(...SPOTS[i],'plump');return g}
+    // 6：房に分かれる／7：1つ咲く／8：さらに咲く／9以降：全部咲く
+    const open=stage>=9?3:stage-6;let st='',bd='',fl='';
+    for(const p of PED){
+      if(p[4]<open)continue;
+      const [a,b]=pedBud(p,stage===6?.42:.6);st+=a;bd+=b;
+    }
+    const opened=PED.filter(p=>p[4]<open).sort((m,n)=>m[3]-n[3]);
+    for(const p of opened){const [sx,sy]=SPOTS[p[0]];st+=`<path d="M${sx} ${sy}L${p[1]} ${p[2]}" stroke="#7fb86b" stroke-width=".75" stroke-linecap="round"/>`;fl+=FLOWER.sakura(p[1],p[2],p[3],c)}
+    g+=st+bd+fl;
+    if(stage>=10)g+=`<ellipse cx="27" cy="27" rx="1.5" ry=".85" fill="${c}" stroke="#e7a3b6" stroke-width=".35" transform="rotate(30 27 27)"/><ellipse cx="13.6" cy="28" rx="1.4" ry=".8" fill="${c}" stroke="#e7a3b6" stroke-width=".35" transform="rotate(-25 13.6 28)"/>`;
     return g;
   }
 
