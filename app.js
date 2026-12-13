@@ -186,7 +186,7 @@ function renderTabs(){
   document.body.style.setProperty('--acc',c);document.body.style.setProperty('--accsoft',soft(c));
   document.querySelector('meta[name=theme-color]').content=isDark()?mixHex(c,'#121116',.42):c;
   const box=$('tabs'),sl=box.scrollLeft;
-  box.innerHTML=L.map(x=>`<button class="tab" role="tab" data-t="${esc(x.id)}" aria-selected="${x.id===tab}" style="--tc:${okColor(x.color)}"><i></i><span>${esc(x.name)}</span>${x.id===tab?`<em aria-label="タブを編集">${svg(ICON_PEN,13)}</em>`:''}</button>`).join('')
+  box.innerHTML=L.map(x=>`<button class="tab" role="tab" data-t="${esc(x.id)}" aria-selected="${x.id===tab}" style="--tc:${okColor(x.color)}"><i></i><span>${esc(x.name)}</span></button>`).join('')
     +`<button class="tabadd" id="tabAdd" aria-label="タブを追加" title="タブを追加">${svg('<path d="M12 5v14M5 12h14"/>',18)}</button>`;
   box.scrollLeft=sl;
 }
