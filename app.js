@@ -118,8 +118,8 @@ function drawPlant(){
   plantSt=P.state(tasks,user&&user.uid);b.hidden=false;
   // カードが完了へ飛んでいる間は前の姿のまま。スポッと入ったとき（plantGrow）に育てる
   const prev=plantShow;
-  if(!(flying.size&&prev&&plantSt.stage>prev.stage))plantShow={stage:plantSt.stage,color:plantSt.color};
-  b.innerHTML=P.svg(plantShow.stage,plantShow.color,30);
+  if(!(flying.size&&prev&&plantSt.stage>prev.stage))plantShow={stage:plantSt.stage,color:plantSt.color,species:plantSt.species};
+  b.innerHTML=P.svg(plantShow.stage,plantShow.color,30,plantShow.species);
   if(prev&&plantShow.stage>prev.stage&&!calm())setTimeout(()=>{document.querySelectorAll('#potBtn svg,#chips .chippot svg').forEach(v=>v.animate&&v.animate([{transform:'scale(1)'},{transform:'translateY(-4px) scale(1.35) rotate(-8deg)',offset:.4},{transform:'scale(.94)',offset:.7},{transform:'none'}],{duration:620,easing:'ease-out'}))},40);
 }
 function plantGrow(){
@@ -127,12 +127,13 @@ function plantGrow(){
   drawPlant();const c=document.querySelector('#chips [data-go=done] .chippot');if(c)c.outerHTML=chipPot();
 }
 // スマホや狭い画面では、どのレーンにいても見える「完了」ボタンの右側にも鉢を出す
-function chipPot(){const P=window.KBPlant;return P&&plantOn&&plantShow?`<span class="chippot">${P.svg(plantShow.stage,plantShow.color,24)}</span>`:''}
+function chipPot(){const P=window.KBPlant;return P&&plantOn&&plantShow?`<span class="chippot">${P.svg(plantShow.stage,plantShow.color,24,plantShow.species)}</span>`:''}
 function openPlant(){
   const P=window.KBPlant;if(!P||!plantSt)return;
   const m=plantPop.querySelector('.plantm'),g=plantSt.garden;
-  m.innerHTML=`<div class="dph">今週の鉢</div><div class="potbig">${P.svg((plantShow||plantSt).stage,(plantShow||plantSt).color,96)}</div>
-    <div class="dph">花だん</div>${g.length?`<div class="garden">${g.map(x=>`<span title="${x.week}の週">${P.bloom(x.color,34)}</span>`).join('')}</div>`:'<p class="gnone">咲いた花はここに並びます</p>'}
+  const ps=plantShow||plantSt;
+  m.innerHTML=`<div class="dph">今週の鉢${ps.stage>=P.BLOOM?'・'+P.nameOf(ps.species):''}</div><div class="potbig">${P.svg(ps.stage,ps.color,96,ps.species)}</div>${ps.stage<P.BLOOM?'<p class="gnone">何の花が咲くかはお楽しみ</p>':''}
+    <div class="dph">花だん</div>${g.length?`<div class="garden">${g.map(x=>`<span title="${x.week}の週・${P.nameOf(x.species)}">${P.bloom(x,34)}</span>`).join('')}</div>`:'<p class="gnone">咲いた花はここに並びます</p>'}
     <p class="gnote">完了するたびに育ち、7回で花が咲きます。毎週月曜に新しい鉢から始まります</p>`;
   const r=$('potBtn').getBoundingClientRect();
   m.style.top=Math.min(r.bottom+8,innerHeight-360)+'px';m.style.right='';m.style.left=Math.max(8,Math.min(r.left-20,innerWidth-268))+'px';
