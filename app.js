@@ -109,13 +109,16 @@ function laneTasks(k){
 }
 /* ---------- 育つ植物（ためし中。plant.js とこのまとまりを消せば外せます） ---------- */
 let plantOn=(()=>{try{return localStorage.getItem('kb_plant')!=='0'}catch(e){return true}})(),plantSt=null,plantShow=null;
+// 週の目標（全端末で同じにするため users/{uid}/prefs/plant に保存。手元にも控え）
+let plantGoal=10,goalUnsub=null,goalTimer=0;
+const GK=uid=>'kb_goal_'+uid;
 const plantPop=document.createElement('div');plantPop.className='duepop';plantPop.id='plantPop';plantPop.innerHTML='<div class="dpm plantm"></div>';document.body.appendChild(plantPop);
 plantPop.addEventListener('click',()=>plantPop.classList.remove('open'));
 function drawPlant(){
   const b=$('potBtn');if(!b)return;
   const P=window.KBPlant;
   if(!P||!plantOn){b.hidden=true;plantSt=null;plantShow=null;return}
-  plantSt=P.state(tasks,user&&user.uid);b.hidden=false;
+  plantSt=P.state(tasks,user&&user.uid,plantGoal);b.hidden=false;
   // カードが完了へ飛んでいる間は前の姿のまま。スポッと入ったとき（plantGrow）に育てる
   const prev=plantShow;
   if(!(flying.size&&prev&&plantSt.stage>prev.stage))plantShow={stage:plantSt.stage,color:plantSt.color,species:plantSt.species};
@@ -134,12 +137,36 @@ function openPlant(){
   const ps=plantShow||plantSt;
   m.innerHTML=`<div class="dph">今週の鉢${ps.stage>=P.BLOOM?'・'+P.nameOf(ps.species):''}</div><div class="potbig">${P.svg(ps.stage,ps.color,96,ps.species)}</div>${ps.stage<P.BLOOM?'<p class="gnone">何の花が咲くかはお楽しみ</p>':''}
     <div class="dph">花だん</div>${g.length?`<div class="garden">${g.map(x=>`<span title="${x.week}の週・${P.nameOf(x.species)}">${P.bloom(x,34)}</span>`).join('')}</div>`:'<p class="gnone">咲いた花はここに並びます</p>'}
-    <p class="gnote">完了するたびに育ち、7回で花が咲きます。毎週月曜に新しい鉢から始まります</p>`;
+    <p class="gnote">週の目標は${plantGoal}回。目標の10%ごとに育ち、70%で花が咲きます。毎週月曜に新しい鉢から始まります</p>`;
   const r=$('potBtn').getBoundingClientRect();
   m.style.top=Math.min(r.bottom+8,innerHeight-360)+'px';m.style.right='';m.style.left=Math.max(8,Math.min(r.left-20,innerWidth-268))+'px';
   plantPop.classList.add('open');
 }
-if($('swPlant')){$('swPlant').checked=plantOn;$('swPlant').addEventListener('change',e=>{plantOn=e.target.checked;try{localStorage.setItem('kb_plant',plantOn?'1':'0')}catch(_){}render(true)})}
+if($('swPlant')){$('swPlant').checked=plantOn;$('swPlant').addEventListener('change',e=>{plantOn=e.target.checked;try{localStorage.setItem('kb_plant',plantOn?'1':'0')}catch(_){}showGoal();render(true)})}
+function showGoal(){
+  const v=$('goalVal');if(!v)return;v.textContent=plantGoal;
+  $('goalMinus').disabled=!plantOn||plantGoal<=1;$('goalPlus').disabled=!plantOn||plantGoal>=99;$('goalRow').classList.toggle('off',!plantOn);
+}
+function setGoal(n,save){
+  const P=window.KBPlant;n=P?P.goalOf(n):Math.max(1,Math.min(99,n|0||10));
+  if(n===plantGoal&&!save){showGoal();return}
+  plantGoal=n;showGoal();
+  if(user)try{localStorage.setItem(GK(user.uid),String(n))}catch(_){}
+  // 目標を変えても、いまの段階からそのまま描き直す（はねる演出はしない）
+  plantShow=null;render(true);
+  if(save&&user&&typeof doc==='function'){clearTimeout(goalTimer);const uid=user.uid;goalTimer=setTimeout(()=>{setDoc(doc(db,'users',uid,'prefs','plant'),{goal:plantGoal},{merge:true}).catch(()=>{})},500)}
+}
+if($('goalMinus')){
+  $('goalMinus').addEventListener('click',()=>setGoal(plantGoal-1,true));
+  $('goalPlus').addEventListener('click',()=>setGoal(plantGoal+1,true));
+  showGoal();
+}
+function watchGoal(u){
+  if(goalUnsub){goalUnsub();goalUnsub=null}
+  let g=10;try{g=+localStorage.getItem(GK(u.uid))||10}catch(_){}
+  setGoal(g,false);
+  try{goalUnsub=onSnapshot(doc(db,'users',u.uid,'prefs','plant'),d=>{const x=d.exists()&&d.data();if(x&&x.goal)setGoal(x.goal,false)},()=>{})}catch(_){}
+}
 /* ---------- 育つ植物ここまで ---------- */
 // 完了：今日と昨日の分はそのまま、それより前は「前の完了」にたたむ
 let foldOld=(()=>{try{return localStorage.getItem('kb_fold')!=='0'}catch(e){return true}})();
@@ -998,7 +1025,8 @@ function startSync(u){
     tasks=snap.docs.map(d=>({id:d.id,...d.data()}));
     saveCache();setStatus('');render();
   },err=>setStatus('同期に失敗しました（'+(err.code||'エラー')+'）'));
-  const unTasks=unsub;unsub=()=>{unTasks();unTabs()};
+  const unTasks=unsub;unsub=()=>{unTasks();unTabs();if(goalUnsub){goalUnsub();goalUnsub=null}};
+  watchGoal(u);
   if(u.photoURL)$('meBtn').innerHTML=`<img src="${esc(u.photoURL)}" alt="" referrerpolicy="no-referrer">`;
 }
 

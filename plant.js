@@ -23,14 +23,18 @@
   const stageOf=n=>Math.max(0,Math.min(MAX,n|0));
 
   // 今週の段階と、これまでに咲いた花（端末にも覚えておく）
-  function state(tasks,uid){
+  // goal：週の目標回数。目標の10%ごとに1段階（70%で花、100%でキラキラ）
+  const GOAL=10;
+  const goalOf=g=>Math.max(1,Math.min(99,Math.round(+g)||GOAL));
+  const stageFor=(n,goal)=>stageOf(Math.floor(n*MAX/goalOf(goal)+1e-9));
+  function state(tasks,uid,goal){
     const now=Date.now(),cur=keyOf(now),count={};
     for(const t of tasks){if(t.lane!=='done'||!t.doneAt)continue;const k=keyOf(+t.doneAt);count[k]=(count[k]||0)+1}
-    const stage=stageOf(count[cur]||0);
+    const stage=stageFor(count[cur]||0,goal);
     let kept=[];const LK='kb_garden_'+(uid||'x');
     try{kept=JSON.parse(localStorage.getItem(LK)||'[]')}catch(e){}
     const g=new Set(kept);
-    Object.keys(count).forEach(k=>{if(count[k]>=BLOOM)g.add(k)});
+    Object.keys(count).forEach(k=>{if(stageFor(count[k],goal)>=BLOOM)g.add(k)});
     const all=[...g].sort();
     try{localStorage.setItem(LK,JSON.stringify(all))}catch(e){}
     return {stage,...pick(cur),garden:all.filter(k=>k<cur).map(k=>({week:k,...pick(k)}))};
@@ -255,5 +259,5 @@
     return `<svg viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true">${g}</svg>`;
   }
   const nameOf=sp=>(KINDS[sp]||{}).name||'';
-  window.KBPlant={state,svg,bloom,stageOf,weekStart,nameOf,KINDS,MAX,BLOOM};
+  window.KBPlant={state,svg,bloom,stageOf,stageFor,goalOf,GOAL,weekStart,nameOf,KINDS,MAX,BLOOM};
 })();

@@ -233,6 +233,12 @@ body.tabdrag,body.tabdrag *{cursor:grabbing!important}
 .ico{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:#fff;flex:none}
 .row label{flex:1}
 .row label small{display:block;color:var(--acc);font-size:13px;font-weight:700;line-height:1.2}
+.row .lbl{flex:1}.row .lbl small{display:block;color:var(--acc);font-size:13px;font-weight:700;line-height:1.2}
+.step{display:flex;align-items:center;gap:2px;background:var(--soft3);border-radius:10px;padding:2px;flex:none}
+.step button{width:36px;height:32px;border:0;border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:20px;font-weight:700;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.step button:disabled{opacity:.35;cursor:default}
+.step b{min-width:34px;text-align:center;font-size:17px;font-variant-numeric:tabular-nums}
+.row.goal.off{opacity:.5}
 .sw{appearance:none;-webkit-appearance:none;width:51px;height:31px;border-radius:16px;background:var(--soft3);position:relative;flex:none;cursor:pointer;transition:background .2s;margin:0}
 .sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2);transition:transform .2s}
 .sw:checked{background:var(--done)}.sw:checked::after{transform:translateX(20px)}
@@ -312,7 +318,7 @@ body.tabdrag,body.tabdrag *{cursor:grabbing!important}
       <button class="act" id="exportBtn"><span class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></span>書き出す（JSON）</button>
       <button class="act" id="importBtn"><span class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 15V4M7 9l5-5 5 5M5 20h14"/></svg></span>読み込む（JSON）</button>
     </div>
-    <div class="grp"><div class="row"><span class="ico" style="background:#5bb37c"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 21v-9M12 12c0-4 3-6 7-6 0 4-3 6-7 6zM12 14c0-3-2.5-5-6-5 0 3 2.5 5 6 5z"/></svg></span><label for="swPlant">育つ植物<small>完了すると鉢の植物が育ちます</small></label><input type="checkbox" class="sw" id="swPlant"></div></div>
+    <div class="grp"><div class="row"><span class="ico" style="background:#5bb37c"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 21v-9M12 12c0-4 3-6 7-6 0 4-3 6-7 6zM12 14c0-3-2.5-5-6-5 0 3 2.5 5 6 5z"/></svg></span><label for="swPlant">育つ植物<small>完了すると鉢の植物が育ちます</small></label><input type="checkbox" class="sw" id="swPlant"></div><div class="row goal" id="goalRow"><span class="ico" style="background:#f0a04b"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".6"/></svg></span><span class="lbl">週の目標<small>目標の10%ごとに1段階育ちます</small></span><div class="step"><button type="button" id="goalMinus" aria-label="目標を1回減らす">−</button><b id="goalVal" aria-live="polite">10</b><button type="button" id="goalPlus" aria-label="目標を1回増やす">＋</button></div></div></div>
     <input type="file" id="importFile" accept="application/json,.json,.txt" hidden>
     <button class="del" id="logoutBtn">ログアウト</button>
   </div>
