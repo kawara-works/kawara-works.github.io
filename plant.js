@@ -19,7 +19,18 @@
   function weekStart(ms){const d=new Date(ms);d.setHours(0,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);return d.getTime()}
   const keyOf=ms=>{const d=new Date(weekStart(ms));return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
   function hash(k){let h=7;for(const c of k)h=(h*31+c.charCodeAt(0))>>>0;h^=h>>>13;h=Math.imul(h,0x5bd1e995)>>>0;h^=h>>>15;return h>>>0}
-  function pick(week){const species=ORDER[hash(week+'/kind')%ORDER.length],cs=KINDS[species].colors;return {species,color:cs[hash(week+'/color')%cs.length]}}
+  // 種類は週ごとにランダム。ただし前の週と同じ種類は続けない（2026-12-07の週から）
+  const FIRST='2026-12-07',kindMemo={};
+  const baseKind=w=>ORDER[hash(w+'/kind')%ORDER.length];
+  function kindOf(w){
+    if(w<=FIRST)return baseKind(w);
+    if(kindMemo[w])return kindMemo[w];
+    const [y,m,d]=w.split('-').map(Number),prev=kindOf(keyOf(new Date(y,m-1,d-7).getTime()));
+    let k=baseKind(w);
+    if(k===prev){const rest=ORDER.filter(x=>x!==prev);k=rest[hash(w+'/kind2')%rest.length]}
+    return kindMemo[w]=k;
+  }
+  function pick(week){const species=kindOf(week),cs=KINDS[species].colors;return {species,color:cs[hash(week+'/color')%cs.length]}}
   const stageOf=n=>Math.max(0,Math.min(MAX,n|0));
 
   // 今週の段階と、これまでに咲いた花（端末にも覚えておく）

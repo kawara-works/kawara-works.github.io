@@ -279,8 +279,11 @@ addEventListener('resize',closeDue);
 // 時間がたって期限切れになったら、開いたままでも表示を変える
 setInterval(()=>{
   const sig=dueList('over').map(t=>t.id).join()+'|'+dueList('soon').map(t=>t.id).join();
-  if(sig!==dueSig)render();
+  // 月曜0時をまたいだら、開いたままでも新しい鉢にする
+  const P=window.KBPlant,wk=P?P.weekStart(Date.now()):0;
+  if(sig!==dueSig||wk!==shownWeek){shownWeek=wk;render()}
 },60000);
+let shownWeek=window.KBPlant?window.KBPlant.weekStart(Date.now()):0;
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')render()});
 
 function syncChip(){
